@@ -125,6 +125,9 @@ class Settings(BaseSettings):
     # Scritto dal timer orario mobile-agent-console-disk-space (ADR 016).
     disk_space_path: str = "/workspace/.mobile-agent-console/disk-space.json"
     disk_space_max_age_seconds: int = Field(default=10800, ge=300, le=86400)
+    codex_history_enabled: bool = False
+    codex_history_path: str = "/workspace/.mobile-agent-console/codex-history.json"
+    codex_history_max_age_seconds: int = Field(default=30, ge=5, le=3600)
     claude_history_enabled: bool = False
     claude_history_path: str = (
         "/workspace/.mobile-agent-console/claude-history.json"

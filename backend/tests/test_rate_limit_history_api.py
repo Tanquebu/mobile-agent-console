@@ -268,6 +268,7 @@ def test_config_exposes_optional_features_in_legacy_single_password_mode() -> No
         "session_timeline_enabled": False,
         "rate_limit_fresh_enabled": True,
         "claude_history_enabled": False,
+        "codex_history_enabled": False,
         "database_auth_enabled": False,
     }
 
@@ -290,6 +291,7 @@ def test_config_hides_optional_features_from_non_admin_roles(tmp_path: Path) -> 
         "session_timeline_enabled": False,
         "rate_limit_fresh_enabled": True,
         "claude_history_enabled": False,
+        "codex_history_enabled": False,
         "database_auth_enabled": True,
     }
     # Nessuna installazione minima deve apparire come un errore: il ruolo

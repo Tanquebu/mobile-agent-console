@@ -168,6 +168,7 @@ def _optional_feature_flags(settings: Settings) -> dict[str, bool]:
         "session_timeline_enabled": settings.session_timeline_enabled,
         "rate_limit_fresh_enabled": settings.rate_limit_fresh_enabled,
         "claude_history_enabled": settings.claude_history_enabled,
+        "codex_history_enabled": settings.codex_history_enabled,
         "database_auth_enabled": settings.database_auth_enabled,
     }
 
@@ -390,6 +391,9 @@ def create_app(
     )
     orchestrator_state = OrchestratorStateService(settings.orchestrator_state_path)
     disk_space = DiskSpaceService(settings.disk_space_path, settings.disk_space_max_age_seconds)
+    codex_history = ClaudeHistoryService(
+        settings.codex_history_path, settings.codex_history_max_age_seconds, "codex"
+    )
     claude_history = ClaudeHistoryService(
         settings.claude_history_path,
         settings.claude_history_max_age_seconds,
@@ -937,6 +941,7 @@ def create_app(
             workspace_presets=settings.workspace_presets,
             max_upload_bytes=settings.max_upload_bytes,
             upload_allowed_extensions=settings.upload_allowed_extensions,
+            codex_history_enabled=settings.codex_history_enabled,
             claude_history_enabled=settings.claude_history_enabled,
             host_observability_enabled=settings.host_observability_enabled
             and (user is None or user.role == "admin"),
@@ -1261,6 +1266,49 @@ def create_app(
         history = await asyncio.to_thread(claude_history.read, session_id)
         if history is None:
             raise HTTPException(404, "Claude history not available")
+        return ClaudeHistoryView(
+            session_id=session_id,
+            collected_at=history.collected_at,
+            source_updated_at=history.source_updated_at,
+            truncated=history.truncated,
+            messages=[
+                ClaudeHistoryMessageView(**message.__dict__)
+                for message in history.messages
+            ],
+        )
+
+    @app.get(
+        "/api/v1/sessions/{session_id}/codex-history",
+        response_model=ClaudeHistoryView,
+        dependencies=[Depends(require_active_session)],
+    )
+    async def get_codex_history(
+        session_id: str,
+        pane_id: Annotated[str | None, Query(pattern=r"^\d{1,10}$")] = None,
+    ) -> ClaudeHistoryView:
+        if not settings.codex_history_enabled:
+            raise HTTPException(404, "Codex history is disabled")
+        if not session_id.isdigit() or len(session_id) > 10:
+            raise HTTPException(404, "Codex history not available")
+        try:
+            live = next(
+                (item for item in await gateway.list_sessions() if item.id == session_id),
+                None,
+            )
+        except TmuxError as exc:
+            raise HTTPException(503, "tmux unavailable") from exc
+        if live is None or "codex" not in live.current_command.lower():
+            raise HTTPException(404, "Codex history not available")
+        try:
+            panes = await gateway.list_panes(session_id)
+        except TmuxError as exc:
+            raise HTTPException(404, "Codex history not available") from exc
+        candidates = [pane for pane in panes if pane.id == pane_id] if pane_id else panes
+        if len(candidates) != 1 or "codex" not in candidates[0].command.lower():
+            raise HTTPException(404, "Codex history not available")
+        history = await asyncio.to_thread(codex_history.read, session_id, candidates[0].id)
+        if history is None:
+            raise HTTPException(404, "Codex history not available")
         return ClaudeHistoryView(
             session_id=session_id,
             collected_at=history.collected_at,

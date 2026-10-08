@@ -54,6 +54,8 @@ def client_and_fake(
     orchestrator_state_path: str = (
         "/workspace/.mobile-agent-console/orchestrator-state.json"
     ),
+    codex_history_enabled: bool = False,
+    codex_history_path: str = "/workspace/.mobile-agent-console/codex-history.json",
     claude_history_enabled: bool = False,
     claude_history_path: str = (
         "/workspace/.mobile-agent-console/claude-history.json"
@@ -72,6 +74,8 @@ def client_and_fake(
         provider_rate_limits_path=provider_rate_limits_path,
         provider_session_states_path=provider_session_states_path,
         orchestrator_state_path=orchestrator_state_path,
+        codex_history_enabled=codex_history_enabled,
+        codex_history_path=codex_history_path,
         claude_history_enabled=claude_history_enabled,
         claude_history_path=claude_history_path,
         opencode_history_enabled=opencode_history_enabled,

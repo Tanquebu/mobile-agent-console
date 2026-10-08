@@ -175,3 +175,39 @@ estensione, garantendo una `BlockFileCard` per qualunque tipo di file inviato
 dall'agente — non solo per le estensioni media già supportate da
 `BLOCK_PREVIEW_PATH_RE`.
 
+
+## Addendum: cronologia Codex nei Blocchi
+
+Anche Codex usa un adapter opt-in (`MAC_CODEX_HISTORY_ENABLED=false` di
+default), con collector e file derivato separati (`codex-history.json`).
+Il collector associa ogni pane al rollout JSONL aperto dal suo processo, escludendo i discendenti che potrebbero essere
+subagent. Non sceglie mai la conversazione più recente per directory.
+Per la TUI collegata al daemon (nessun rollout aperto dal processo), cerca
+una corrispondenza testuale di almeno 60 caratteri fra lo schermo del pane e
+le conversazioni indicizzate per quella directory nello store Codex, aperto
+in sola lettura. Include conversazioni nate in CLI, desktop o exec e ignora
+riferimenti a file rimossi. Accetta solo una corrispondenza unica, scarta
+percorsi esterni alla root dei rollout e non mantiene binding persistenti.
+Assenza, ambiguità, più di 256 candidati o store illeggibile fanno ripiegare
+sul live; la corrispondenza testuale è un'euristica conservativa, non un ID
+fornito dalla TUI. Un testo coincidente in conversazioni non indicizzate o
+fuori dalla porzione leggibile resta un rischio residuo.
+L'endpoint autenticato `GET /api/v1/sessions/{id}/codex-history?pane_id=N`
+verifica l'appartenenza del pane e il provider prima di leggere il derivato.
+Senza pane esplicito accetta solo sessioni con un unico pane.
+
+Sono ammessi solo `response_item` di tipo `message` con ruolo user/assistant
+e testo input_text/output_text. Eventi duplicati, compattazioni, messaggi
+system/developer, contesto di ambiente e istruzioni AGENTS iniettate,
+ragionamenti e chiamate/risultati tool sono esclusi. Restano i limiti Claude:
+ultimi 16 MiB della sorgente, 500 messaggi, 32 Ki caratteri per messaggio,
+1,5 MiB per derivato, TTL backend 30 secondi e permessi atomici `0600`.
+La UI segnala il troncamento anche nei Blocchi. In caso di assenza temporanea
+usa il terminale e riprova ogni cinque secondi.
+
+Installare le unit `mobile-agent-console-codex-history.service` e `.timer`
+nel manager systemd utente, configurare `MAC_INSTALL_DIR` e
+`MAC_WORKSPACE_ROOT` nell'environment privato già usato dagli altri collector,
+poi abilitare il timer e il flag Compose. Il rollback disabilita flag e timer;
+il derivato può essere eliminato separatamente. Nessun mount di `~/.codex`
+o `/proc` viene aggiunto al backend; nessuna sessione tmux viene ricreata.

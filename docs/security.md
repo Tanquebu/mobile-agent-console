@@ -311,3 +311,11 @@ che non partecipano al lock. Il rename crea un nuovo inode di proprietà del
 backend: ACL estese e attributi non sono conservati. Non è un editor per file
 con ownership/ACL speciali. La bozza rimane solo in memoria nel browser;
 chiusura con modifiche e abbandono della pagina chiedono conferma.
+
+La cronologia Codex estende lo stesso boundary opt-in della cronologia Claude
+(ADR 007): collector host, derivato `0600`, limiti di dimensione e freschezza,
+endpoint autenticato e verifica del pane nella sessione. Espone soltanto i
+messaggi testuali della conversazione; esclude ragionamenti, tool input/output,
+istruzioni system/developer e contesto iniettato. I transcript originali e
+`/proc` restano accessibili esclusivamente dal collector host. Il flag
+`MAC_CODEX_HISTORY_ENABLED` è disattivato di default.

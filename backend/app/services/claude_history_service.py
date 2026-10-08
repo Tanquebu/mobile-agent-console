@@ -28,11 +28,12 @@ class ClaudeHistory:
 
 
 class ClaudeHistoryService:
-    def __init__(self, path: str, max_age_seconds: int) -> None:
+    def __init__(self, path: str, max_age_seconds: int, provider: str = "claude") -> None:
+        self.provider = provider
         self.path = Path(path)
         self.max_age_seconds = max_age_seconds
 
-    def read(self, session_id: str) -> ClaudeHistory | None:
+    def read(self, session_id: str, pane_id: str | None = None) -> ClaudeHistory | None:
         try:
             if self.path.stat().st_size > MAX_HISTORY_FILE_BYTES:
                 return None
@@ -51,10 +52,11 @@ class ClaudeHistoryService:
         if not isinstance(sessions, list):
             return None
         for item in sessions:
-            parsed = _session(item, collected_at)
+            parsed = _session(item, collected_at, self.provider)
             if (
                 isinstance(item, dict)
                 and item.get("session_id") == session_id
+                and (pane_id is None or item.get("pane_id") == pane_id)
                 and parsed is not None
             ):
                 return parsed
@@ -73,8 +75,10 @@ def _timestamp(value: object) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
-def _session(item: object, collected_at: datetime) -> ClaudeHistory | None:
-    if not isinstance(item, dict) or item.get("provider") != "claude":
+def _session(
+    item: object, collected_at: datetime, provider: str = "claude"
+) -> ClaudeHistory | None:
+    if not isinstance(item, dict) or item.get("provider") != provider:
         return None
     source_updated_at = _timestamp(item.get("source_updated_at"))
     messages = item.get("messages")

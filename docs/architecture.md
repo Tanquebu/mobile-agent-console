@@ -403,3 +403,10 @@ renderer Markdown esistente permette di alternare sorgente e anteprima,
 salvare esplicitamente e aggiornare le anteprime aperte. Il servizio backend
 `markdown_service` gestisce lettura limitata, revisione e sostituzione atomica;
 le route continuano ad applicare allowlist, autenticazione e ruoli.
+
+### Cronologia Codex
+
+La vista Blocchi può usare il rollout nativo tramite un collector host opt-in
+(`MAC_CODEX_HISTORY_ENABLED`, ADR 007), con correlazione processo/pane e file
+normalizzato separato. API e UI riusano il contratto testuale della cronologia
+Claude, mantenendo provider, file e flag distinti. Il WebSocket resta tmux.

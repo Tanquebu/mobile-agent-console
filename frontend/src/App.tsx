@@ -33,6 +33,7 @@ import {
   DirectoryListing,
   fetchConfig,
   fetchClaudeHistory,
+  fetchCodexHistory,
   fetchOpencodeHistory,
   fetchDirectory,
   uploadDirectoryFile,
@@ -160,9 +161,9 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Riproduzione audio WAV",
+  title: "Cronologia Codex nei Blocchi",
   description:
-    "Ascolta i file WAV direttamente nella console, dalle directory, dagli artefatti e dai percorsi nei blocchi degli agenti.",
+    "La vista Blocchi di Codex legge la conversazione salvata, oltre le poche righe del terminale, e segnala quando lo storico è parziale.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -4191,6 +4192,7 @@ const OPTIONAL_FEATURE_LABEL: Record<string, string> = {
   session_timeline_enabled: "Timeline dei turni (drill-down)",
   rate_limit_fresh_enabled: "Aggiornamento forzato quota",
   claude_history_enabled: "Storico Claude",
+  codex_history_enabled: "Storico Codex",
   database_auth_enabled: "Autenticazione con account",
 };
 
@@ -7453,6 +7455,7 @@ function Console({
   const [closingPane, setClosingPane] = useState(false);
   const agentic = /codex|claude|agy|antigravity/i.test(session.current_command);
   const claude = /claude/i.test(session.current_command);
+  const codex = /codex/i.test(session.current_command);
   // La vista Blocchi di OpenCode è una trasformazione client-side dello
   // snapshot tmux (vedi opencodeChatBlocks). Con il classificatore backend
   // di OC-03 disponibile, anche lo stato agentico e i pulsanti Compact/Clear
@@ -7601,16 +7604,18 @@ function Console({
 
   useEffect(() => {
     let cancelled = false;
-    if (!claude) return;
+    setHistoryEnabled(false);
+    setHistory(null);
+    if (!claude && !codex) return;
     fetchConfig()
       .then((config) => {
-        if (!cancelled) setHistoryEnabled(config.claude_history_enabled);
+        if (!cancelled) setHistoryEnabled(codex ? config.codex_history_enabled : config.claude_history_enabled);
       })
       .catch(() => {
         if (!cancelled) setHistoryEnabled(false);
       });
     return () => { cancelled = true; };
-  }, [claude]);
+  }, [claude, codex, session.id]);
 
   useEffect(() => {
     // ADR 007 addendum "Blocchi usa la cronologia nativa quando disponibile":
@@ -7620,8 +7625,10 @@ function Console({
     if ((outputMode !== "history" && outputMode !== "blocks") || !historyEnabled) return;
     let cancelled = false;
     let timer: number | undefined;
+    setHistory(null);
+    setHistoryError("");
     const refresh = () => {
-      fetchClaudeHistory(session.id)
+      (codex ? fetchCodexHistory(session.id, paneId || undefined) : fetchClaudeHistory(session.id))
         .then((result) => {
           if (cancelled) return;
           setHistory(result);
@@ -7630,9 +7637,8 @@ function Console({
         .catch((value) => {
           if (cancelled) return;
           if (value instanceof ApiError && value.status === 404) {
-            setHistoryEnabled(false);
-            setOutputMode("blocks");
-            setControlError("Cronologia Claude non disponibile: ripristinata la vista live.");
+            setHistory(null);
+            setHistoryError("Cronologia temporaneamente non disponibile. Nuovo tentativo automatico…");
             return;
           }
           setHistoryError(errorMessage(value));
@@ -7646,7 +7652,7 @@ function Console({
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [historyEnabled, outputMode, session.id]);
+  }, [historyEnabled, outputMode, session.id, codex, paneId]);
 
   const [opencodeHistory, setOpencodeHistory] = useState<OpencodeHistory | null>(null);
   const [opencodeHistoryEnabled, setOpencodeHistoryEnabled] = useState(true);
@@ -8405,7 +8411,7 @@ function Console({
                 >
                   {translations[readLanguage()].terminal}
                 </button>
-                {claude && historyEnabled && (
+                {(claude || codex) && historyEnabled && (
                   <button
                     type="button"
                     aria-pressed={outputMode === "history"}
@@ -8439,7 +8445,7 @@ function Console({
             La sessione tmux è stata chiusa. Torna alla dashboard.
           </div>
         )}
-        {outputMode === "history" && claude ? (
+        {outputMode === "history" && (claude || codex) ? (
           <div
             ref={(element) => { outputRef.current = element; }}
             className="output chat-blocks history-blocks"
@@ -8486,6 +8492,12 @@ function Console({
             className="output chat-blocks"
             onScroll={updateScrollMode}
           >
+            {(claude || codex) && historyEnabled && history?.truncated && (
+              <p className="history-notice">Cronologia parziale: sono mostrati i messaggi più recenti.</p>
+            )}
+            {(claude || codex) && historyEnabled && historyError && (
+              <p className="history-notice">{historyError}</p>
+            )}
             {opencode && opencodeHistory && opencodeHistory.blocks.length > 0 ? (
               opencodeHistory.blocks.map((block, index) => (
                 <ChatBlockItem
@@ -8502,7 +8514,7 @@ function Console({
                   onPreviewPath={(path) => void openBlockPreview(path)}
                 />
               ))
-            ) : claude && historyEnabled && history && history.messages.length > 0 ? (
+            ) : (claude || codex) && historyEnabled && history && history.messages.length > 0 ? (
               // ADR 007 addendum: storico reale (JSONL nativo) al posto dello
               // stream tmux, che a schermo alternativo mostra solo le poche
               // righe visibili. Compromesso accettato: niente tool

@@ -11,6 +11,7 @@ class ConfigView(BaseModel):
     workspace_presets: dict[str, str]
     max_upload_bytes: int = 10 * 1024 * 1024
     upload_allowed_extensions: list[str] = Field(default_factory=list)
+    codex_history_enabled: bool = False
     claude_history_enabled: bool = False
     host_observability_enabled: bool = False
     rate_limit_fresh_enabled: bool = False

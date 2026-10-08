@@ -57,6 +57,8 @@ services:
       MAC_PROVIDER_SESSION_STATES_PATH: /workspace/.mobile-agent-console/provider-session-states.json
       MAC_CLAUDE_HISTORY_ENABLED: ${MAC_CLAUDE_HISTORY_ENABLED:-false}
       MAC_CLAUDE_HISTORY_PATH: /workspace/.mobile-agent-console/claude-history.json
+      MAC_CODEX_HISTORY_ENABLED: ${MAC_CODEX_HISTORY_ENABLED:-false}
+      MAC_CODEX_HISTORY_PATH: /workspace/.mobile-agent-console/codex-history.json
       MAC_DATABASE_PATH: /workspace/.mobile-agent-console/app.db
       MAC_DATABASE_AUTH_ENABLED: "true"
       MAC_BOOTSTRAP_USERNAME: ${MAC_BOOTSTRAP_USERNAME:-admin}

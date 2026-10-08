@@ -250,6 +250,7 @@ export type AppConfig = {
   workspace_presets: Record<string, string>;
   max_upload_bytes?: number;
   upload_allowed_extensions?: string[];
+  codex_history_enabled: boolean;
   claude_history_enabled: boolean;
   host_observability_enabled: boolean;
   rate_limit_fresh_enabled: boolean;
@@ -722,6 +723,12 @@ export async function fetchClaudeHistory(id: string): Promise<ClaudeHistory> {
   const response = await request(
     `/api/v1/sessions/${encodeURIComponent(id)}/claude-history`,
   );
+  return response.json();
+}
+
+export async function fetchCodexHistory(id: string, paneId?: string): Promise<ClaudeHistory> {
+  const query = paneId ? `?pane_id=${encodeURIComponent(paneId)}` : "";
+  const response = await request(`/api/v1/sessions/${encodeURIComponent(id)}/codex-history${query}`);
   return response.json();
 }
 

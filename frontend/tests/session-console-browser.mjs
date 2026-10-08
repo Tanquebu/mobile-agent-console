@@ -12,7 +12,7 @@ function json(route, body, status = 200) {
   return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 }
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.MAC_BROWSER_EXECUTABLE || undefined });
 try {
   const context = await browser.newContext({
     viewport: { width: 320, height: 720 },
@@ -57,6 +57,9 @@ try {
   const commands = [];
   let attachmentSequence = 0;
   let forceSessionExpired = false;
+  let codexHistoryEnabled = false;
+  let codexHistoryAvailable = false;
+  const historyPanes = [];
   let favoritesStore = [
     { id: "fav-existing", path: "/workspace/notes.md", label: null, added_by: "admin", added_at: "2026-08-20T09:00:00Z" },
   ];
@@ -67,7 +70,18 @@ try {
     const url = new URL(request.url());
     const path = url.pathname;
     if (path === "/api/v1/auth/session") return json(route, { username: "admin", role: "admin", csrf_token: "csrf" });
-    if (path === "/api/v1/config") return json(route, { allowed_roots: ["/workspace"], workspace_presets: {}, claude_history_enabled: false, host_observability_enabled: false });
+    if (path === "/api/v1/config") return json(route, { allowed_roots: ["/workspace"], workspace_presets: {}, codex_history_enabled: codexHistoryEnabled, claude_history_enabled: false, host_observability_enabled: false });
+    if (path === "/api/v1/sessions/1/codex-history") {
+      historyPanes.push(url.searchParams.get("pane_id"));
+      if (!codexHistoryAvailable) return json(route, { detail: "unavailable" }, 404);
+      return json(route, {
+        session_id: "1", collected_at: new Date().toISOString(), source_updated_at: new Date().toISOString(), truncated: true,
+        messages: Array.from({ length: 40 }, (_, index) => ({
+          id: `history-${index}`, role: index % 2 ? "assistant" : "user", kind: "message", pending: false,
+          content: `Messaggio storico Codex numero ${index}`, timestamp: new Date().toISOString(),
+        })),
+      });
+    }
     if (path === "/api/v1/sessions") return json(route, { sessions });
     if (path === "/api/v1/agent-statuses") {
       if (forceSessionExpired) return json(route, { detail: "Sessione scaduta" }, 401);
@@ -236,7 +250,7 @@ try {
   await page.getByRole("button", { name: "Preferiti", exact: true }).click();
   const favoritesModal = page.getByRole("dialog", { name: "Preferiti" });
   await favoritesModal.waitFor();
-  const favoriteOpenButton = favoritesModal.locator(".favorites-item-open", { hasText: "/workspace/notes.md" });
+  const favoriteOpenButton = favoritesModal.locator('.favorites-item-open[title="/workspace/notes.md"]');
   await favoriteOpenButton.waitFor();
   assert.equal(await favoriteOpenButton.isDisabled(), false, "con una sessione attiva il bottone apri non deve essere disabilitato");
   await favoriteOpenButton.click();
@@ -250,7 +264,7 @@ try {
 
   await page.getByRole("button", { name: "Preferiti", exact: true }).click();
   await favoritesModal.waitFor();
-  await favoritesModal.locator(".favorites-item", { hasText: "/workspace/notes.md" })
+  await favoritesModal.locator(".favorites-item").filter({ has: page.locator('[title="/workspace/notes.md"]') })
     .getByRole("button", { name: /Rimuovi dai preferiti/ })
     .click();
   await favoritesModal.locator(".favorites-empty").waitFor();
@@ -279,9 +293,23 @@ try {
   assert.equal(await page.locator(".modal-backdrop").count(), 0, "la preview deve sparire quando la sessione scade");
   assert.equal(await previewDialog.count(), 0, "la preview non deve restare montata sopra il login");
 
+  // La cronologia deve recuperarsi anche se il primo polling incontra il collector assente.
+  forceSessionExpired = false;
+  codexHistoryEnabled = true;
+  await page.reload();
+  await page.locator("button.session-card", { hasText: "osservabilità" }).click();
+  await page.getByRole("button", { name: "Blocchi", exact: true }).click();
+  await page.locator(".history-notice", { hasText: "temporaneamente" }).waitFor();
+  codexHistoryAvailable = true;
+  await page.getByText("Messaggio storico Codex numero 0", { exact: true }).waitFor({ timeout: 8_000 });
+  assert.equal(await page.locator(".output .chat-block").count(), 40);
+  assert.ok(historyPanes.includes("1"), "la richiesta storico deve seguire il pane selezionato");
+  await page.locator(".history-notice", { hasText: "Cronologia parziale" }).waitFor();
+  await page.getByRole("button", { name: "Cronologia", exact: true }).click();
+  await page.getByText("Messaggio storico Codex numero 39", { exact: true }).waitFor();
   await context.close();
 } finally {
   await browser.close();
 }
 
-console.log("Session console browser checks passed (block preview, Unicode, drafts, Clear, attachment overflow)");
+console.log("Session console browser checks passed (block preview, Unicode, drafts, Clear, attachment overflow, Codex history and recovery)");
