@@ -143,3 +143,49 @@ async def test_worker_serializes_and_cancels_on_disconnect(tmp_path, monkeypatch
                 break
             await asyncio.sleep(.01)
         assert not lock.locked()
+
+
+@pytest.mark.parametrize("role,expected", [("viewer", 403), ("operator", 200), ("admin", 200)])
+def test_dictation_roles(tmp_path, role, expected):
+    from app.database import Database
+    from app.services.user_service import UserService
+
+    path = str(tmp_path / "roles.db")
+    database = Database(path)
+    database.migrate("/app/alembic.ini")
+    users = UserService(database.engine)
+    users.bootstrap_admin("admin", PASSWORD)
+    if role != "admin":
+        users.create(role, PASSWORD, role)
+    database.dispose()
+    settings = Settings(
+        login_password=PASSWORD, session_secret=SECRET, cookie_secure=False,
+        cors_origins=["http://testserver"], database_path=path,
+        database_auth_enabled=True, dictation_enabled=True,
+        push_vapid_key_path=str(tmp_path / "vapid.pem"),
+    )
+    fake = FakeDictation()
+    client = TestClient(create_app(settings, FakeTmux(), dictation_client=fake))
+    token = client.post("/api/v1/auth/login", json={"username": role, "password": PASSWORD}).json()["csrf_token"]
+    assert client.get("/api/v1/config").json()["dictation_enabled"] is (role != "viewer")
+    result = client.post("/api/v1/dictation", content=b"audio",
+                         headers={"X-CSRF-Token": token, "Content-Type": "audio/webm"})
+    assert result.status_code == expected
+    if expected == 200:
+        assert result.headers["cache-control"] == "no-store"
+    else:
+        assert fake.calls is None
+
+
+def test_dictation_rate_limit(tmp_path):
+    client, _, _ = client_for(tmp_path)
+    token = login(client)
+    for _ in range(6):
+        assert client.post("/api/v1/dictation", content=b"audio", headers={
+            "X-CSRF-Token": token, "Content-Type": "audio/mp4",
+        }).status_code == 200
+    result = client.post("/api/v1/dictation", content=b"audio", headers={
+        "X-CSRF-Token": token, "Content-Type": "audio/mp4",
+    })
+    assert result.status_code == 429
+    assert int(result.headers["retry-after"]) > 0

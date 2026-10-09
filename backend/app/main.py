@@ -969,6 +969,7 @@ def create_app(
     @app.post("/api/v1/dictation", dependencies=[Depends(require_operator)])
     async def transcribe_dictation(
         request: Request,
+        response: Response,
         language: str = Query(default="it", pattern=r"^(it|en|auto)$"),
     ) -> dict[str, str]:
         if not settings.dictation_enabled:
@@ -996,6 +997,7 @@ def create_app(
                 text = await dictation.transcribe(bytes(content), language)
             except DictationError as exc:
                 raise HTTPException(exc.status, str(exc)) from exc
+            response.headers["Cache-Control"] = "no-store"
             return {"text": text}
 
     @app.get(
