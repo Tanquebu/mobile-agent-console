@@ -91,3 +91,23 @@ rimanga in bozza e confrontare i pane tmux prima/dopo senza inviare testo.
 Fonti del runtime e modello:
 [Whisper.cpp v1.9.5](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.5),
 [modelli GGML ufficiali](https://huggingface.co/ggerganov/whisper.cpp).
+
+## Validazione del rilascio (2026-10-09)
+
+Verificati sul deployment: registrazione MediaRecorder WebM/Opus con input
+sintetico italiano, riascolto nel browser, trascrizione nella bozza esistente,
+nessuna chiamata input/keys a tmux. HTTP 422 per file non audio, silenzio e
+registrazioni oltre il limite. Tmpfs vuoto al termine; pane e PID tmux invariati.
+
+Con il limite di una CPU e modello base Q5_1: campione ufficiale `samples/jfk.wav`
+trascritto in 19,4 secondi; frase sintetica italiana di circa 7,7 secondi in
+16,1 secondi. Registrazione browser di circa 8 secondi: circa 20 secondi
+compreso upload. Sono misure indicative sul deployment, non un tempo garantito;
+l'audio sintetico italiano presenta errori di segmentazione/ortografia, quindi
+la revisione della bozza è necessaria. Memoria osservata durante il lavoro
+circa 275 MiB, rilasciata in gran parte a fine subprocess.
+
+Suite backend: 556 test passati, poi 12 test mirati (inclusi quattro nuovi su
+ruoli e rate limit). Ruff, build TypeScript/Vite e test UI passati; test browser
+coprono modifica concorrente della bozza, CSRF, anteprima, errori, rifiuto del
+microfono, annullamento e cambio sessione.

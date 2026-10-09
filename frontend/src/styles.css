@@ -1164,3 +1164,7 @@ textarea:focus { border-color: #70b184; box-shadow: 0 0 0 3px #70b18420; }
 .dictation small { flex-basis: 100%; }
 .dictation label { display: flex; align-items: center; gap: .5rem; }
 .dictation button { min-height: 44px; }
+.dictation button { border: 0; border-radius: 12px; padding: 8px 12px; background: #75d493; color: #092111; font-weight: 750; }
+.dictation button.secondary { border: 1px solid #3a5142; background: #1b2820; color: #d2e3d7; }
+.dictation button:disabled { opacity: .45; cursor: default; }
+.dictation select { min-height: 44px; border: 1px solid #3a5142; border-radius: 10px; padding: 6px; background: #1b2820; color: #d2e3d7; font: inherit; }
