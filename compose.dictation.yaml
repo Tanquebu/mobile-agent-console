@@ -1,0 +1,38 @@
+# Opt-in: appendere a COMPOSE_FILE. Scaricare prima il modello (docs/dictation.md).
+services:
+  backend:
+    environment:
+      MAC_DICTATION_ENABLED: "true"
+      MAC_DICTATION_SOCKET_FILE: /dictation/whisper.sock
+    group_add: ["10001"]
+    volumes:
+      - dictation-socket:/dictation:ro
+    depends_on:
+      dictation:
+        condition: service_started
+  dictation:
+    build:
+      context: deploy/dictation
+    init: true
+    user: "10001:10001"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 64
+    volumes:
+      - dictation-socket:/dictation
+      - type: bind
+        source: ${MAC_DICTATION_MODEL_DIR:-./.models/dictation}
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      DICTATION_MODEL: /models/${MAC_DICTATION_MODEL:-ggml-base-q5_1.bin}
+    restart: unless-stopped
+volumes:
+  dictation-socket:

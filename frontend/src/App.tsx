@@ -1,3 +1,4 @@
+import { Dictation } from "./Dictation";
 import { FormEvent, ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
@@ -161,9 +162,9 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Messaggi vocali WhatsApp",
+  title: "Dettatura dei messaggi",
   description:
-    "Carica gli audio Opus di WhatsApp e ascoltali dagli allegati, dalle directory e dagli artefatti.",
+    "Registra un messaggio, riascoltalo e trascrivilo localmente nella bozza. Puoi correggere il testo prima di inviarlo alla sessione.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -7419,6 +7420,9 @@ function Console({
   const diskSpace = useDiskSpace(true);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [dictationBusy, setDictationBusy] = useState(false);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const [deletingAttachmentId, setDeletingAttachmentId] = useState("");
   const [followingOutput, setFollowingOutput] = useState(true);
   const [showSpecialKeys, setShowSpecialKeys] = useState(false);
@@ -8080,7 +8084,7 @@ function Console({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if ((!draft && attachments.length === 0) || sending || uploading) return;
+    if ((!draft && attachments.length === 0) || sending || uploading || dictationBusy) return;
     setSending(true);
     try {
       await sendText(
@@ -8612,6 +8616,16 @@ function Console({
             ))}
           </div>
         )}
+        {identity.role !== "viewer" && <Dictation
+          disabled={sending || uploading || connection === "closed"}
+          onBusy={setDictationBusy}
+          onTranscript={(text) => {
+            const next = draftRef.current ? `${draftRef.current}\n${text}` : text;
+            if (next.length > 65536) return false;
+            onDraftChange(next);
+            return true;
+          }}
+        />}
         <textarea
           value={draft}
           onChange={(event) => onDraftChange(event.target.value)}
@@ -8972,6 +8986,7 @@ function Console({
               || (!draft && attachments.length === 0)
               || sending
               || uploading
+              || dictationBusy
             }
           >
             {translations[readLanguage()].sendText}

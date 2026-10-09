@@ -410,3 +410,11 @@ La vista Blocchi può usare il rollout nativo tramite un collector host opt-in
 (`MAC_CODEX_HISTORY_ENABLED`, ADR 007), con correlazione processo/pane e file
 normalizzato separato. API e UI riusano il contratto testuale della cronologia
 Claude, mantenendo provider, file e flag distinti. Il WebSocket resta tmux.
+
+## Dettatura locale (ADR 017)
+
+La funzione opt-in `compose.dictation.yaml` aggiunge un worker Whisper.cpp
+senza rete, raggiunto dal backend tramite socket Unix su volume dedicato.
+L'audio effimero viene convertito in testo e aggiunto alla bozza frontend;
+non attraversa i provider agentici né modifica le sessioni. Vedere
+[dettatura](dictation.md) per installazione, limiti e protocollo pubblico.

@@ -250,6 +250,7 @@ export type AppConfig = {
   workspace_presets: Record<string, string>;
   max_upload_bytes?: number;
   upload_allowed_extensions?: string[];
+  dictation_enabled?: boolean;
   codex_history_enabled: boolean;
   claude_history_enabled: boolean;
   host_observability_enabled: boolean;
@@ -1234,4 +1235,11 @@ export async function unsubscribePush(endpoint: string): Promise<void> {
     method: "DELETE",
     body: JSON.stringify({ endpoint }),
   });
+}
+
+export async function transcribeAudio(audio: Blob, language: string, signal: AbortSignal): Promise<{ text: string }> {
+  const response = await request(`/api/v1/dictation?language=${encodeURIComponent(language)}`, {
+    method: "POST", body: audio, headers: { "Content-Type": audio.type }, signal,
+  });
+  return response.json();
 }

@@ -326,3 +326,15 @@ BOS e pacchetto `OpusHead` riconosciuti (RFC 7845); il MIME è normalizzato a
 Le anteprime degli allegati audio sono autenticate, isolate per sessione,
 ricontrollano la firma e supportano Range con `nosniff`. Anche directory e
 artefatti usano lo stesso riconoscimento; altri codec Ogg restano esclusi.
+
+La dettatura locale (ADR 017) richiede ruolo operator/admin e CSRF, limita
+upload a 10 MiB, durata a 60 secondi più tolleranza encoder di un secondo e
+frequenza a 6/minuto/client. Una sola trascrizione concorrente; worker
+non-root, rete assente, filesystem read-only, tmpfs limitato e limiti CPU/RAM/PID.
+FFmpeg e Whisper sono invocati con argv fissi, senza shell e con timeout;
+l'audio non può scegliere path, modello o opzioni di esecuzione. Il worker
+non monta workspace, tmux, credenziali o Docker. Audio e trascrizione non sono
+registrati nel database, negli allegati o nei log. I temporanei sono rimossi
+anche su errore. L'audio rimane nel browser fino a successo o annullamento;
+un risultato tardivo non cambia la bozza di un'altra sessione. La risposta
+è sempre testo semplice modificabile, mai input automatico al terminale.

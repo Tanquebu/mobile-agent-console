@@ -125,6 +125,14 @@ class Settings(BaseSettings):
     # Scritto dal timer orario mobile-agent-console-disk-space (ADR 016).
     disk_space_path: str = "/workspace/.mobile-agent-console/disk-space.json"
     disk_space_max_age_seconds: int = Field(default=10800, ge=300, le=86400)
+    dictation_enabled: bool = False
+    dictation_socket_file: str = "/dictation/whisper.sock"
+
+    @field_validator("dictation_socket_file")
+    @classmethod
+    def validate_dictation_socket(cls, value: str) -> str:
+        return _validate_absolute_socket_path(value, "dictation_socket_file")
+
     codex_history_enabled: bool = False
     codex_history_path: str = "/workspace/.mobile-agent-console/codex-history.json"
     codex_history_max_age_seconds: int = Field(default=30, ge=5, le=3600)

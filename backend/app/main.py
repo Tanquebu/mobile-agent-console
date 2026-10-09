@@ -101,6 +101,7 @@ from .services.attachment_service import AttachmentError, AttachmentService
 from .services.audit_service import AuditService
 from .services.backup_service import BackupError, BackupService
 from .services.claude_history_service import ClaudeHistoryService
+from .services.dictation_client import AUDIO_TYPES, MAX_AUDIO_BYTES, DictationClient, DictationError
 from .services.disk_space_service import DiskSpaceService, DiskSpaceState
 from .services.favorite_service import FavoriteService
 from .services.host_observability_contract import HostObservabilitySnapshot
@@ -343,6 +344,7 @@ def create_app(
     host_observability_client: HostObservabilitySocketClient | None = None,
     rate_limit_fresh_client: RateLimitFreshClient | None = None,
     session_timeline_client: SessionTimelineSocketClient | None = None,
+    dictation_client: DictationClient | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     gateway = tmux or TmuxService(
@@ -363,6 +365,8 @@ def create_app(
         settings.backup_retention,
     )
     rate_limiter = FixedWindowRateLimiter()
+    dictation = dictation_client or DictationClient(settings.dictation_socket_file)
+    dictation_lock = asyncio.Lock()
     provider_rate_limits = RateLimitStatusService(settings.provider_rate_limits_path)
     provider_rate_limits_history = RateLimitHistoryService(
         settings.provider_rate_limits_history_path
@@ -944,6 +948,7 @@ def create_app(
             workspace_presets=settings.workspace_presets,
             max_upload_bytes=settings.max_upload_bytes,
             upload_allowed_extensions=settings.upload_allowed_extensions,
+            dictation_enabled=settings.dictation_enabled and (user is None or user.role != "viewer"),
             codex_history_enabled=settings.codex_history_enabled,
             claude_history_enabled=settings.claude_history_enabled,
             host_observability_enabled=settings.host_observability_enabled
@@ -960,6 +965,38 @@ def create_app(
                 else None
             ),
         )
+
+    @app.post("/api/v1/dictation", dependencies=[Depends(require_operator)])
+    async def transcribe_dictation(
+        request: Request,
+        language: str = Query(default="it", pattern=r"^(it|en|auto)$"),
+    ) -> dict[str, str]:
+        if not settings.dictation_enabled:
+            raise HTTPException(404, "Not Found")
+        retry = rate_limiter.check(f"dictation:{client_key(request)}", 6, 60)
+        if retry is not None:
+            raise HTTPException(429, "Troppe trascrizioni.", headers={"Retry-After": str(retry)})
+        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() not in AUDIO_TYPES:
+            raise HTTPException(415, "Formato audio non supportato.")
+        if dictation_lock.locked():
+            raise HTTPException(409, "Un'altra trascrizione è in corso. Riprova tra poco.")
+        async with dictation_lock:
+            content = bytearray()
+            try:
+                async with asyncio.timeout(20):
+                    async for chunk in request.stream():
+                        if len(content) + len(chunk) > MAX_AUDIO_BYTES:
+                            raise HTTPException(413, "Audio troppo grande (massimo 10 MiB).")
+                        content.extend(chunk)
+            except TimeoutError as exc:
+                raise HTTPException(408, "Caricamento audio scaduto.") from exc
+            if not content:
+                raise HTTPException(422, "Registrazione vuota.")
+            try:
+                text = await dictation.transcribe(bytes(content), language)
+            except DictationError as exc:
+                raise HTTPException(exc.status, str(exc)) from exc
+            return {"text": text}
 
     @app.get(
         "/api/v1/host-observability",

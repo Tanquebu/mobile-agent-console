@@ -1157,3 +1157,10 @@ textarea:focus { border-color: #70b184; box-shadow: 0 0 0 3px #70b18420; }
   .markdown-editor-backdrop { padding: 0; }
   .markdown-editor { height: 100dvh; max-height: 100dvh; border-radius: 0; }
 }
+
+/* Dettatura effimera: anteprima e azioni restano nella bozza. */
+.dictation { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+.dictation audio { width: 100%; max-width: 360px; height: 40px; }
+.dictation small { flex-basis: 100%; }
+.dictation label { display: flex; align-items: center; gap: .5rem; }
+.dictation button { min-height: 44px; }

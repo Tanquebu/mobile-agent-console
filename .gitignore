@@ -15,3 +15,5 @@ backend/data/
 frontend/node_modules/
 frontend/dist/
 frontend/*.tsbuildinfo
+# Modelli locali della dettatura; mai inclusi nelle immagini o in Git.
+.models/
