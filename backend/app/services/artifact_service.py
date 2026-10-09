@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .attachment_service import SIGNATURE_MEDIA_TYPES, TEXT_MEDIA_TYPES, is_mp3, is_mp4
+from .attachment_service import SIGNATURE_MEDIA_TYPES, TEXT_MEDIA_TYPES, is_mp3, is_mp4, is_ogg_opus
 
 # M4A con un major brand esplicito: non basta l'estensione, perché artefatti e
 # browser di directory espongono file prodotti da processi esterni. Tenere il
@@ -27,7 +27,7 @@ def sniff_media_type(path: Path) -> str | None:
     """
     try:
         with path.open("rb") as handle:
-            prefix = handle.read(64)
+            prefix = handle.read(512)
     except OSError:
         return None
     for media_type, (signature, _extension) in SIGNATURE_MEDIA_TYPES.items():
@@ -37,6 +37,8 @@ def sniff_media_type(path: Path) -> str | None:
         return "image/webp"
     if len(prefix) >= 12 and prefix[:4] == b"RIFF" and prefix[8:12] == b"WAVE":
         return "audio/wav"
+    if is_ogg_opus(prefix):
+        return "audio/ogg"
     if is_mp4(prefix):
         return "video/mp4"
     if (

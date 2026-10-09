@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const opusAudio = readFileSync(new URL("./fixtures/opus-tone.opus", import.meta.url));
 import { chromium } from "playwright";
 
 const baseUrl = process.env.MAC_BROWSER_BASE_URL || "http://127.0.0.1:4174";
@@ -112,13 +114,17 @@ try {
     if (/^\/api\/v1\/sessions\/\d+\/attachments$/.test(path) && request.method() === "POST") {
       attachmentSequence += 1;
       const name = url.searchParams.get("filename");
+      if (name.endsWith(".opus")) assert.equal(request.headers()["content-type"], "audio/ogg");
       return json(route, {
         id: `attachment-${attachmentSequence}`,
         name,
         path: `/workspace/.agent-attachments/1/${name}`,
-        media_type: "text/plain",
+        media_type: name.endsWith(".opus") ? "audio/ogg" : "text/plain",
         size: request.postDataBuffer()?.length || 0,
       }, 201);
+    }
+    if (/\/attachments\/[^/]+\/preview$/.test(path)) {
+      return route.fulfill({ status: 200, contentType: "audio/ogg", body: opusAudio });
     }
     if (/^\/api\/v1\/sessions\/\d+\/(input|keys)$/.test(path) && request.method() === "POST") {
       commands.push({ path, body: request.postDataJSON() });
@@ -277,6 +283,21 @@ try {
   await page.getByRole("button", { name: "Chiudi", exact: true }).click();
   assert.equal(await favoritesModal.count(), 0);
 
+  // Un file WhatsApp con MIME generico viene caricato e riprodotto davvero.
+  await page.locator(".file-input").setInputFiles({
+    name: "PTT-voice.opus", mimeType: "application/octet-stream", buffer: opusAudio,
+  });
+  await page.getByRole("button", { name: "Ascolta PTT-voice.opus" }).click();
+  const audioPlayer = page.getByRole("dialog", { name: "Anteprima file" }).locator("audio");
+  await audioPlayer.waitFor();
+  await audioPlayer.evaluate(async (audio) => { await audio.play(); });
+  await page.waitForFunction(() => {
+    const audio = document.querySelector("audio");
+    return audio && audio.currentTime > 0 && Number.isFinite(audio.duration) && !audio.error;
+  });
+  await page.getByRole("dialog", { name: "Anteprima file" })
+    .getByRole("button", { name: "Torna all'elenco" }).click();
+
   // IMP-PW-01-R1: una finestra di preview aperta non deve sopravvivere alla
   // perdita di identity. Riapriamo la preview (chiusa sopra) e simuliamo una
   // sessione scaduta facendo rispondere 401 al prossimo poll di
@@ -312,4 +333,4 @@ try {
   await browser.close();
 }
 
-console.log("Session console browser checks passed (block preview, Unicode, drafts, Clear, attachment overflow, Codex history and recovery)");
+console.log("Session console browser checks passed (block preview, Unicode, drafts, Clear, attachment overflow, Codex history and recovery, Opus upload and playback)");

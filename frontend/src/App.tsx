@@ -161,9 +161,9 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Cronologia Codex nei Blocchi",
+  title: "Messaggi vocali WhatsApp",
   description:
-    "La vista Blocchi di Codex legge la conversazione salvata, oltre le poche righe del terminale, e segnala quando lo storico è parziale.",
+    "Carica gli audio Opus di WhatsApp e ascoltali dagli allegati, dalle directory e dagli artefatti.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -450,8 +450,8 @@ type PreviewPathHandler = (path: string) => void;
 // anche i path relativi che gli agenti annunciano spesso (es. "[file] data/...mp4"):
 // serve almeno uno slash da qualche parte, così una parola qualunque che finisce
 // per caso con un'estensione media non diventa un falso positivo.
-const BLOCK_PREVIEW_PATH_RE = /[^\s<>"'`()\[\]{}]*\/(?:\r?\n[ \t]*)?[^\s<>"'`()\[\]{}]+?(?:\r?\n[ \t]*(?!\/)[^\s<>"'`()\[\]{}]+)*?\.(?:md|markdown|mp3|m4a|wav|mp4|jpe?g|png|webp)(?=$|[\s,.;:!?"'`)\]}])/gi;
-const EXACT_BLOCK_PREVIEW_PATH_RE = /^[^\n\0]*\/[^\n\0]+\.(?:md|markdown|mp3|m4a|wav|mp4|jpe?g|png|webp)$/i;
+const BLOCK_PREVIEW_PATH_RE = /[^\s<>"'`()\[\]{}]*\/(?:\r?\n[ \t]*)?[^\s<>"'`()\[\]{}]+?(?:\r?\n[ \t]*(?!\/)[^\s<>"'`()\[\]{}]+)*?\.(?:md|markdown|mp3|m4a|wav|opus|ogg|mp4|jpe?g|png|webp)(?=$|[\s,.;:!?"'`)\]}])/gi;
+const EXACT_BLOCK_PREVIEW_PATH_RE = /^[^\n\0]*\/[^\n\0]+\.(?:md|markdown|mp3|m4a|wav|opus|ogg|mp4|jpe?g|png|webp)$/i;
 
 // Regex specifica per i path inviati esplicitamente con SendUserFile:
 // il normalizzatore backend li formatta come "[file] /percorso/qualunque".
@@ -1189,7 +1189,7 @@ const CODE_EXTENSIONS = new Set([
 
 const MEDIA_EXTENSIONS = new Set([
   ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".ico",
-  ".mp4", ".webm", ".mov", ".m4v", ".mp3", ".m4a", ".wav", ".ogg"
+  ".mp4", ".webm", ".mov", ".m4v", ".mp3", ".m4a", ".wav", ".ogg", ".opus"
 ]);
 
 const DOCS_EXTENSIONS = new Set([
@@ -1284,7 +1284,7 @@ function joinPath(base: string, name: string): string {
   return base.endsWith("/") ? `${base}${name}` : `${base}/${name}`;
 }
 
-const DOWNLOADABLE_FILE = /\.(?:bmp|docx?|gif|jpe?g|m4a|mp3|wav|mp4|pdf|png|tiff?|webp)$/i;
+const DOWNLOADABLE_FILE = /\.(?:bmp|docx?|gif|jpe?g|m4a|mp3|wav|opus|ogg|mp4|pdf|png|tiff?|webp)$/i;
 
 function isDownloadable(name: string): boolean {
   return DOWNLOADABLE_FILE.test(name);
@@ -1294,7 +1294,7 @@ function isDownloadable(name: string): boolean {
 // il backend leggendo i byte, e rifiuta con 400 tutto cio' che non e' un media ammesso.
 const PREVIEWABLE_VIDEO = /\.mp4$/i;
 const PREVIEWABLE_IMAGE = /\.(?:jpe?g|png|webp)$/i;
-const PREVIEWABLE_AUDIO = /\.(?:m4a|mp3|wav)$/i;
+const PREVIEWABLE_AUDIO = /\.(?:m4a|mp3|wav|opus|ogg)$/i;
 const PREVIEWABLE_MARKDOWN = /\.(?:md|markdown)$/i;
 const PREVIEWABLE_HTML = /\.html?$/i;
 
@@ -1323,7 +1323,7 @@ function previewKindFor(name: string, mediaType?: string): PreviewKind {
   if (mediaType === "text/html" || PREVIEWABLE_HTML.test(name)) return "html";
   if (mediaType === "video/mp4" || PREVIEWABLE_VIDEO.test(name)) return "video";
   if (mediaType?.startsWith("image/") || PREVIEWABLE_IMAGE.test(name)) return "image";
-  if ((mediaType === "audio/mpeg" || mediaType === "audio/mp4" || mediaType === "audio/wav") || PREVIEWABLE_AUDIO.test(name)) return "audio";
+  if ((mediaType === "audio/mpeg" || mediaType === "audio/mp4" || mediaType === "audio/wav" || mediaType === "audio/ogg" || mediaType === "audio/opus") || PREVIEWABLE_AUDIO.test(name)) return "audio";
   return "text";
 }
 
@@ -2688,6 +2688,8 @@ function DirectoryModal({
     ".pdf",
     ".md",
     ".mp3",
+    ".opus",
+    ".ogg",
     ".mp4",
   ];
   const allowedExtensions = appConfig?.upload_allowed_extensions || defaultAllowedExtensions;
@@ -8584,6 +8586,20 @@ function Console({
                   />
                 )}
                 <span title={attachment.path}>{attachment.name}</span>
+                {attachment.media_type.startsWith("audio/") && (
+                  <button
+                    type="button"
+                    aria-label={`Ascolta ${attachment.name}`}
+                    onClick={() => openPreviewWindow({
+                      resolveSource: () => ({
+                        kind: "audio", name: attachment.name, modifiedAt: null,
+                        url: attachmentPreviewUrl(session.id, attachment.id),
+                        fetchContent: async () => ({ content: "", truncated: false }),
+                      }),
+                      siblings: [attachment.id], initialPath: attachment.id,
+                    })}
+                  >▶</button>
+                )}
                 <button
                   type="button"
                   aria-label={`Rimuovi ${attachment.name}`}
@@ -8609,7 +8625,7 @@ function Console({
           className="file-input"
           type="file"
           multiple
-          accept=".csv,.json,.md,.markdown,.mp3,.mp4,.pdf,.txt,.xml,audio/mpeg,video/mp4,image/jpeg,image/png,image/webp"
+          accept=".csv,.json,.md,.markdown,.mp3,.opus,.ogg,.mp4,.pdf,.txt,.xml,audio/mpeg,audio/ogg,audio/opus,video/mp4,image/jpeg,image/png,image/webp"
           onChange={(event) => void selectFiles(event.target.files)}
         />
         {showSpecialKeys && (

@@ -768,7 +768,7 @@ export async function uploadAttachment(id: string, file: File): Promise<Attachme
     `/api/v1/sessions/${encodeURIComponent(id)}/attachments?filename=${encodeURIComponent(file.name)}`,
     {
       method: "POST",
-      headers: { "Content-Type": file.type || mediaTypeFromName(file.name) },
+      headers: { "Content-Type": (!file.type || file.type === "application/octet-stream") ? mediaTypeFromName(file.name) : file.type },
       body: file,
     },
   );
@@ -790,6 +790,8 @@ function mediaTypeFromName(name: string): string {
     md: "text/markdown",
     markdown: "text/markdown",
     mp3: "audio/mpeg",
+    opus: "audio/ogg",
+    ogg: "audio/ogg",
     mp4: "video/mp4",
     pdf: "application/pdf",
     txt: "text/plain",

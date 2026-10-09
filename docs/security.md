@@ -319,3 +319,10 @@ messaggi testuali della conversazione; esclude ragionamenti, tool input/output,
 istruzioni system/developer e contesto iniettato. I transcript originali e
 `/proc` restano accessibili esclusivamente dal collector host. Il flag
 `MAC_CODEX_HISTORY_ENABLED` è disattivato di default.
+
+Gli allegati Opus (`.opus` e `.ogg`) sono ammessi solo con pagina iniziale Ogg
+BOS e pacchetto `OpusHead` riconosciuti (RFC 7845); il MIME è normalizzato a
+`audio/ogg`. L'estensione o il tipo dichiarato dal browser non bastano.
+Le anteprime degli allegati audio sono autenticate, isolate per sessione,
+ricontrollano la firma e supportano Range con `nosniff`. Anche directory e
+artefatti usano lo stesso riconoscimento; altri codec Ogg restano esclusi.

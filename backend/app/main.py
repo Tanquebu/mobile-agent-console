@@ -184,6 +184,8 @@ DOWNLOADABLE_EXTENSIONS = {
     ".jpg",
     ".m4a",
     ".wav",
+    ".opus",
+    ".ogg",
     ".mp3",
     ".mp4",
     ".pdf",
@@ -205,6 +207,7 @@ INLINE_PREVIEW_MEDIA_TYPES = {
     "audio/mp4",
     "audio/mpeg",
     "audio/wav",
+    "audio/ogg",
     "video/mp4",
 }
 REFERENCE_PREVIEW_MEDIA_TYPES = INLINE_PREVIEW_MEDIA_TYPES | {
@@ -2320,12 +2323,16 @@ def create_app(
     )
     async def attachment_preview(session_id: str, attachment_id: str) -> FileResponse:
         try:
-            thumb_path = await asyncio.to_thread(
+            attachment = await asyncio.to_thread(attachment_service().get, session_id, attachment_id)
+            preview_path = await asyncio.to_thread(
                 attachment_service().preview_path, session_id, attachment_id
             )
         except AttachmentError as exc:
             raise HTTPException(404, str(exc)) from exc
-        return FileResponse(thumb_path, media_type="image/jpeg")
+        media_type = attachment.media_type if attachment.media_type.startswith("audio/") else "image/jpeg"
+        return FileResponse(
+            preview_path, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"},
+        )
 
     @app.delete(
         "/api/v1/sessions/{session_id}/attachments/{attachment_id}",

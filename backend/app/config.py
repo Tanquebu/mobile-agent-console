@@ -164,6 +164,8 @@ class Settings(BaseSettings):
         ".pdf",
         ".md",
         ".mp3",
+        ".opus",
+        ".ogg",
         ".mp4",
     ]
     login_rate_limit: int = Field(default=5, ge=1, le=1000)

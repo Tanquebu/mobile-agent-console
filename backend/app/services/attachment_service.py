@@ -60,6 +60,25 @@ def is_mp3(prefix: bytes) -> bool:
     return version != 0x01 and layer != 0 and bitrate not in (0, 0x0F) and sample_rate != 0x03
 
 
+def is_ogg_opus(prefix: bytes) -> bool:
+    """Riconosce la pagina iniziale Ogg e il pacchetto OpusHead (RFC 7845)."""
+    if len(prefix) < 47 or prefix[:5] != b"OggS\x00" or prefix[5] != 2:
+        return False
+    segments = prefix[26]
+    offset = 27 + segments
+    if not segments or len(prefix) < offset + 19:
+        return False
+    lacing = prefix[27:offset]
+    if any(size != 255 for size in lacing[:-1]) or lacing[-1] == 255:
+        return False
+    size = sum(lacing)
+    return (
+        size >= 19 and len(prefix) >= offset + size
+        and prefix[offset:offset + 8] == b"OpusHead"
+        and 0 < prefix[offset + 8] < 16 and prefix[offset + 9] > 0
+    )
+
+
 def is_mp4(prefix: bytes) -> bool:
     return (
         len(prefix) >= 12
@@ -130,6 +149,10 @@ class AttachmentService:
             if not is_mp3(prefix):
                 raise AttachmentError("Attachment content does not match its media type")
             return ".mp3"
+        if normalized in {"audio/ogg", "audio/opus", "application/ogg"}:
+            if not is_ogg_opus(prefix):
+                raise AttachmentError("Attachment content does not match Ogg Opus audio")
+            return ".opus"
         if normalized == "video/mp4":
             if not is_mp4(prefix):
                 raise AttachmentError("Attachment content does not match its media type")
@@ -166,7 +189,15 @@ class AttachmentService:
         temporary_path.replace(thumb_path)
 
     def preview_path(self, session_id: str, attachment_id: str) -> Path:
-        self.get(session_id, attachment_id)
+        attachment = self.get(session_id, attachment_id)
+        if attachment.media_type in {"audio/ogg", "audio/mpeg", "audio/mp3"}:
+            path = self.storage_root / session_id / Path(attachment.path).name
+            try:
+                with path.open("rb") as handle:
+                    self.extension_for(attachment.media_type, handle.read(512))
+            except OSError as exc:
+                raise AttachmentError("Preview not available") from exc
+            return path
         thumb_path = self._thumbnail_path(session_id, attachment_id)
         if not thumb_path.is_file():
             raise AttachmentError("Preview not available")
@@ -187,7 +218,11 @@ class AttachmentService:
         if self.session_total_bytes(session_id) + len(content) > self.max_session_bytes:
             raise AttachmentError("Attachment storage quota exceeded for this session")
         normalized_media_type = media_type.split(";", 1)[0].strip().lower()
+        if normalized_media_type == "application/octet-stream" and Path(name).suffix.lower() in {".opus", ".ogg"}:
+            normalized_media_type = "audio/ogg"
         extension = self.extension_for(normalized_media_type, content)
+        if extension == ".opus":
+            normalized_media_type = "audio/ogg"
         content_hash = hashlib.sha256(content).hexdigest()
         attachment_id = uuid4().hex
         session_dir = self.storage_root / session_id
