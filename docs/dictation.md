@@ -43,7 +43,7 @@ silenziosamente una directory mancante.
 ```sh
 docker compose config --quiet
 docker compose build dictation backend web
-docker compose up -d --no-deps dictation
+docker compose up -d --wait --no-deps dictation
 docker compose up -d --no-deps backend web
 ```
 

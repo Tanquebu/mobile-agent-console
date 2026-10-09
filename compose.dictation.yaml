@@ -9,7 +9,7 @@ services:
       - dictation-socket:/dictation:ro
     depends_on:
       dictation:
-        condition: service_started
+        condition: service_healthy
   dictation:
     build:
       context: deploy/dictation
@@ -33,6 +33,12 @@ services:
           create_host_path: false
     environment:
       DICTATION_MODEL: /models/${MAC_DICTATION_MODEL:-ggml-base-q5_1.bin}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,pathlib; assert pathlib.Path('/dictation/whisper.sock').is_socket(); assert os.access(os.environ['DICTATION_MODEL'], os.R_OK)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
     restart: unless-stopped
 volumes:
   dictation-socket:
