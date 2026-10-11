@@ -1237,9 +1237,48 @@ export async function unsubscribePush(endpoint: string): Promise<void> {
   });
 }
 
-export async function transcribeAudio(audio: Blob, language: string, signal: AbortSignal): Promise<{ text: string }> {
-  const response = await request(`/api/v1/dictation?language=${encodeURIComponent(language)}`, {
+export type DictationProgress = { phase: "uploading" | "preparing" | "transcribing"; percent?: number | null };
+
+export async function transcribeAudio(
+  audio: Blob, language: string, signal: AbortSignal,
+  onProgress: (progress: DictationProgress) => void,
+): Promise<{ text: string }> {
+  onProgress({ phase: "uploading" });
+  const response = await request(`/api/v1/dictation?stream=true&language=${encodeURIComponent(language)}`, {
     method: "POST", body: audio, headers: { "Content-Type": audio.type }, signal,
   });
-  return response.json();
+  // Compatibilità durante il rollout con un backend precedente.
+  if (response.headers.get("content-type")?.includes("application/json")) return response.json();
+  if (!response.body) throw new Error("Risposta di trascrizione vuota.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let total = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      total += value?.length ?? 0;
+      if (buffer.length > 131072 || total > 1048576) throw new Error("Risposta di trascrizione troppo grande.");
+      let newline;
+      while ((newline = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newline);
+        buffer = buffer.slice(newline + 1);
+        if (!line.trim()) continue;
+        const event = JSON.parse(line);
+        if (typeof event.error === "string") throw new ApiError(event.status || 503, event.error);
+        if (typeof event.text === "string" && event.text.trim() && event.text.length <= 65536) return { text: event.text };
+        if (event.phase === "preparing" || event.phase === "transcribing") {
+          if (event.percent != null && (!Number.isInteger(event.percent) || event.percent < 0 || event.percent > 100)) {
+            throw new Error("Avanzamento non valido.");
+          }
+          onProgress({ phase: event.phase, percent: event.percent });
+        } else throw new Error("Risposta di trascrizione non valida.");
+      }
+      if (done) throw new Error("Trascrizione interrotta prima del completamento.");
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
 }

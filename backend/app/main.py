@@ -1,12 +1,13 @@
 import asyncio
 import hashlib
+import json
 import logging
 import os
 import re
 import stat
 import time
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -24,7 +25,7 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from .config import Settings, get_settings
 from .database import Database
@@ -966,12 +967,13 @@ def create_app(
             ),
         )
 
-    @app.post("/api/v1/dictation", dependencies=[Depends(require_operator)])
+    @app.post("/api/v1/dictation", dependencies=[Depends(require_operator)], response_model=None)
     async def transcribe_dictation(
         request: Request,
         response: Response,
         language: str = Query(default="it", pattern=r"^(it|en|auto)$"),
-    ) -> dict[str, str]:
+        stream: bool = False,
+    ) -> dict[str, str] | StreamingResponse:
         if not settings.dictation_enabled:
             raise HTTPException(404, "Not Found")
         retry = rate_limiter.check(f"dictation:{client_key(request)}", 6, 60)
@@ -993,6 +995,23 @@ def create_app(
                 raise HTTPException(408, "Caricamento audio scaduto.") from exc
             if not content:
                 raise HTTPException(422, "Registrazione vuota.")
+            if stream:
+                async def events():
+                    # Il lock dell'upload viene rilasciato prima dell'iterazione HTTP.
+                    if dictation_lock.locked():
+                        yield json.dumps({"error": "Un'altra trascrizione è in corso.", "status": 409}) + "\n"
+                        return
+                    async with dictation_lock:
+                        try:
+                            async with aclosing(dictation.events(bytes(content), language)) as source:
+                                async for event in source:
+                                    yield json.dumps(event, ensure_ascii=False) + "\n"
+                        except DictationError as exc:
+                            yield json.dumps({"error": str(exc), "status": exc.status}) + "\n"
+
+                return StreamingResponse(events(), media_type="application/x-ndjson", headers={
+                    "Cache-Control": "no-store", "X-Accel-Buffering": "no",
+                })
             try:
                 text = await dictation.transcribe(bytes(content), language)
             except DictationError as exc:

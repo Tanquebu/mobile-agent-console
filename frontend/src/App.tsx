@@ -162,9 +162,9 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Dettatura dei messaggi",
+  title: "Avanzamento della dettatura",
   description:
-    "Registra un messaggio, riascoltalo e trascrivilo localmente nella bozza. Puoi correggere il testo prima di inviarlo alla sessione.",
+    "Segui la trascrizione con la barra di avanzamento. Dopo l’invio del testo, la conferma della dettatura scompare automaticamente.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -7421,6 +7421,7 @@ function Console({
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [dictationBusy, setDictationBusy] = useState(false);
+  const [sentRevision, setSentRevision] = useState(0);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const [deletingAttachmentId, setDeletingAttachmentId] = useState("");
@@ -8094,6 +8095,7 @@ function Console({
         paneId || undefined,
       );
       onDraftChange("");
+      setSentRevision((value) => value + 1);
       setAttachments([]);
       setControlError("");
     } catch (value) {
@@ -8619,6 +8621,7 @@ function Console({
         {identity.role !== "viewer" && <Dictation
           disabled={sending || uploading || connection === "closed"}
           onBusy={setDictationBusy}
+          sentRevision={sentRevision}
           onTranscript={(text) => {
             const next = draftRef.current ? `${draftRef.current}\n${text}` : text;
             if (next.length > 65536) return false;

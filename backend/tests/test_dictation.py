@@ -189,3 +189,70 @@ def test_dictation_rate_limit(tmp_path):
     })
     assert result.status_code == 429
     assert int(result.headers["retry-after"]) > 0
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_streaming_progress_and_terminal_error(tmp_path, fail):
+    client, worker, tmux = client_for(tmp_path)
+
+    async def events(content, language):
+        assert content == b"audio"
+        yield {"phase": "preparing", "percent": None}
+        yield {"phase": "transcribing", "percent": 25}
+        if fail:
+            raise DictationError(422, "Nessuna voce riconosciuta")
+        yield {"text": "Messaggio dettato"}
+
+    worker.events = events
+    token = login(client)
+    for _ in range(2):  # Il lock deve essere liberato anche dopo un errore nello stream.
+        result = client.post("/api/v1/dictation?stream=true", content=b"audio", headers={
+            "X-CSRF-Token": token, "Content-Type": "audio/webm",
+        })
+        assert result.status_code == 200
+        assert result.headers["content-type"].startswith("application/x-ndjson")
+        assert result.headers["cache-control"] == "no-store"
+        assert result.headers["x-accel-buffering"] == "no"
+        messages = [json.loads(line) for line in result.text.splitlines()]
+        assert messages[:2] == [{"phase": "preparing", "percent": None}, {"phase": "transcribing", "percent": 25}]
+        assert messages[-1] == ({"error": "Nessuna voce riconosciuta", "status": 422} if fail else {"text": "Messaggio dettato"})
+    assert not tmux.texts and not tmux.keys
+
+
+async def test_socket_stream_validates_progress_and_incomplete_responses(tmp_path):
+    path = str(tmp_path / "progress.sock")
+    messages = [{"phase": "transcribing", "percent": 40}, {"text": "Caffè"}]
+
+    async def handle(reader, writer):
+        header = json.loads(await reader.readline())
+        assert header["progress"] is True
+        await reader.readexactly(header["size"])
+        for message in messages:
+            payload = json.dumps(message).encode()
+            writer.write(len(payload).to_bytes(4, "big") + payload)
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    async with await asyncio.start_unix_server(handle, path=path):
+        client = DictationClient(path)
+        assert [event async for event in client.events(b"x", "it")] == messages
+        for messages in ([{"phase": "transcribing", "percent": 101}],
+                         [{"phase": "transcribing", "percent": True}],
+                         [{"phase": "secret log"}], [{"phase": "preparing"}]):
+            with pytest.raises(DictationError):
+                [event async for event in client.events(b"x", "it")]
+
+
+async def test_worker_forwards_only_monotonic_whisper_percentages():
+    import sys
+
+    worker = load_worker()
+    events = []
+
+    async def progress(event):
+        events.append(event)
+
+    source = "import sys; sys.stderr.write('private log\\nwhisper_print_progress_callback: progress =  20%\\nwhisper_print_progress_callback: progress =  10%\\nwhisper_print_progress_callback: progress = 101%\\nwhisper_print_progress_callback: progress = 100%\\n')"
+    await worker.run(sys.executable, "-c", source, timeout=2, progress=progress)
+    assert events == [{"phase": "transcribing", "percent": 20}, {"phase": "transcribing", "percent": 100}]

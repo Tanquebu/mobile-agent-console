@@ -338,3 +338,11 @@ registrati nel database, negli allegati o nei log. I temporanei sono rimossi
 anche su errore. L'audio rimane nel browser fino a successo o annullamento;
 un risultato tardivo non cambia la bozza di un'altra sessione. La risposta
 è sempre testo semplice modificabile, mai input automatico al terminale.
+
+Lo streaming di avanzamento della dettatura conserva autenticazione, CSRF e
+limiti dell'endpoint binario. Sono inoltrati solo fase e percentuali intere
+validate (0–100), oltre al risultato finale; stderr grezzo viene scartato.
+Il protocollo Unix ammette al massimo 128 frame limitati; timeout globale e
+lock rimangono attivi durante lo stream. La chiusura del generatore HTTP
+chiude il socket, cancella il subprocess e libera il lock. Nessun identificatore
+di job o endpoint di polling espone trascrizioni tra utenti.

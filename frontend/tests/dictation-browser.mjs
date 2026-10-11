@@ -8,6 +8,19 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   await page.addInitScript(() => {
+    // Fragmenta una vera risposta mock NDJSON e trattiene il risultato finale.
+    const nativeFetch = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await nativeFetch(...args);
+      if (!String(args[0]).includes("/dictation") || !response.headers.get("content-type")?.includes("ndjson")) return response;
+      const body = await response.text();
+      return new Response(new ReadableStream({ start(controller) {
+        const encoder = new TextEncoder();
+        controller.enqueue(encoder.encode('{"phase":"transcribing","per'));
+        controller.enqueue(encoder.encode('cent":42}\n'));
+        window.finishDictation = () => { controller.enqueue(encoder.encode(body)); controller.close(); };
+      } }), { headers: { "Content-Type": "application/x-ndjson" } });
+    };
     window.tracksStopped = 0;
     window.denyMicrophone = false;
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
@@ -37,6 +50,7 @@ try {
     window.WebSocket = Socket;
   });
   let fail = false;
+  let failSend = false;
   let deferred = false;
   let pending;
   let transcriptionCalls = 0;
@@ -57,7 +71,10 @@ try {
       if (deferred) { pending = route; return; }
       return json(route, fail ? { detail: "Audio non valido" } : { text: "Testo dettato." }, fail ? 422 : 200);
     }
-    if (/\/(input|keys)$/.test(path)) sent.push(path);
+    if (/\/(input|keys)$/.test(path)) {
+      sent.push(path);
+      return json(route, failSend ? {detail:"Invio fallito"} : {accepted:true}, failSend ? 500 : 202);
+    }
     return json(route, { detail: "not found" }, 404);
   });
   await page.goto(base);
@@ -75,12 +92,26 @@ try {
   deferred = true;
   await transcribe();
   await draft.fill("Bozza modificata durante la trascrizione");
-  await page.waitForFunction(() => document.querySelector(".dictation")?.textContent.includes("in corso"));
+  await page.getByRole("progressbar", { name: "Avanzamento trascrizione" }).waitFor();
   while (!pending) await new Promise((resolve) => setTimeout(resolve, 10));
-  await json(pending, { text: "Testo dettato." }); pending = undefined;
+  await pending.fulfill({status:200, contentType:"application/x-ndjson", body:JSON.stringify({text:"Testo dettato."})+"\n"}); pending = undefined;
+  await page.getByText("Trascrizione: 42%").waitFor();
+  assert.equal(await page.getByRole("progressbar").getAttribute("value"), "42");
+  assert.equal(await draft.inputValue(), "Bozza modificata durante la trascrizione");
+  await page.evaluate(() => window.finishDictation());
   await page.getByText("Trascrizione aggiunta alla bozza. Controllala prima di inviare.").waitFor();
   assert.equal(await draft.inputValue(), "Bozza modificata durante la trascrizione\nTesto dettato.");
   assert.equal(sent.length, 0);
+  failSend = true;
+  await page.getByRole("button", {name:"Invia testo", exact:true}).click();
+  await page.getByText("Invio fallito", {exact:true}).waitFor();
+  assert.equal(await page.getByText("Trascrizione aggiunta alla bozza. Controllala prima di inviare.").count(), 1);
+  failSend = false;
+  await page.getByRole("button", {name:"Invia testo", exact:true}).click();
+  await page.getByText("Trascrizione aggiunta alla bozza. Controllala prima di inviare.").waitFor({state:"hidden"});
+  assert.equal(await draft.inputValue(), "");
+  assert.equal(sent.length, 2);
+  sent.length = 0;
   deferred = false; fail = true;
   await start(); await stop(); await transcribe();
   await page.getByRole("alert").filter({ hasText: "Audio non valido" }).waitFor();

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError, fetchConfig, transcribeAudio } from "./api";
+import { ApiError, fetchConfig, transcribeAudio, type DictationProgress } from "./api";
 
 type Phase = "idle" | "permission" | "recording" | "ready" | "transcribing";
 const MAX_SECONDS = 60;
 const MAX_BYTES = 10 * 1024 * 1024;
 
 /** Solo bozza: nessun accesso agli endpoint input/keys della sessione. */
-export function Dictation({ disabled, onTranscript, onBusy }: {
+export function Dictation({ disabled, onTranscript, onBusy, sentRevision }: {
+  sentRevision: number;
   disabled: boolean;
   onTranscript: (text: string) => boolean;
   onBusy: (busy: boolean) => void;
@@ -19,6 +20,8 @@ export function Dictation({ disabled, onTranscript, onBusy }: {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [progress, setProgress] = useState<DictationProgress>({ phase: "uploading" });
+  useEffect(() => { setNotice(""); }, [sentRevision]);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
@@ -122,7 +125,9 @@ export function Dictation({ disabled, onTranscript, onBusy }: {
     request.current = controller;
     setPhase("transcribing"); setError("");
     try {
-      const { text } = await transcribeAudio(audio, language, controller.signal);
+      const { text } = await transcribeAudio(audio, language, controller.signal, (next) => {
+        if (generation.current === current) setProgress(next);
+      });
       if (generation.current !== current) return;
       if (!onTranscript(text)) {
         setError("La bozza supera il limite di testo. Accorciala e riprova la trascrizione.");
@@ -145,7 +150,13 @@ export function Dictation({ disabled, onTranscript, onBusy }: {
       🎙 Detta messaggio
     </button> : <>
       <span role="status">{phase === "permission" ? "Attendo il microfono…" : phase === "recording"
-        ? `Registrazione ${seconds}/${MAX_SECONDS} s` : phase === "transcribing" ? "Trascrizione locale in corso…" : "Registrazione pronta"}</span>
+        ? `Registrazione ${seconds}/${MAX_SECONDS} s` : phase === "transcribing" ? (progress.phase === "uploading" ? "Caricamento audio…"
+          : progress.phase === "preparing" ? "Preparazione audio…"
+          : progress.percent == null ? "Trascrizione locale in corso…" : `Trascrizione: ${progress.percent}%`) : "Registrazione pronta"}</span>
+      {phase === "transcribing" && <progress
+        className="dictation-progress" aria-label="Avanzamento trascrizione" max={100}
+        value={progress.phase === "transcribing" ? progress.percent ?? undefined : undefined}
+      />}
       {phase === "recording" && <button type="button" onClick={stop}>Ferma registrazione</button>}
       {phase === "ready" && <>
         {url && <audio controls src={url} aria-label="Riascolta la dettatura" />}

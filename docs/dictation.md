@@ -111,3 +111,21 @@ Suite backend: 556 test passati, poi 12 test mirati (inclusi quattro nuovi su
 ruoli e rate limit). Ruff, build TypeScript/Vite e test UI passati; test browser
 coprono modifica concorrente della bozza, CSRF, anteprima, errori, rifiuto del
 microfono, annullamento e cambio sessione.
+
+## Avanzamento della trascrizione
+
+Il client richiede `POST /api/v1/dictation?stream=true`: la risposta è NDJSON
+senza buffering/cache, con eventi `phase` (`preparing`, `transcribing`),
+`percent` opzionale e un evento finale `text` oppure `error`/`status`. Senza
+`stream=true` resta disponibile la risposta JSON precedente. Cookie, CSRF,
+ruoli, limiti e singola trascrizione concorrente restano applicati.
+
+Caricamento e preparazione usano una barra indeterminata. Durante Whisper
+vengono mostrate solo le percentuali reali del callback `-pp`, che possono
+arrivare a scatti, soprattutto con audio brevi. Non è una stima dei secondi
+restanti. Le altre righe stderr vengono scartate in memoria e non inoltrate
+al browser o ai log. Il testo resta disponibile soltanto a trascrizione finita.
+L'annullamento dello stream chiude il socket e interrompe il subprocess.
+
+La conferma «Trascrizione aggiunta alla bozza» viene rimossa dopo **Invia testo**
+riuscito. Se l'invio fallisce, bozza e conferma rimangono disponibili per riprovare.

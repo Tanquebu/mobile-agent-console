@@ -3,6 +3,7 @@ import array
 import asyncio
 import json
 import os
+import re
 import wave
 from contextlib import suppress
 from pathlib import Path
@@ -18,13 +19,22 @@ class AudioError(Exception):
     pass
 
 
-async def run(*args: str, timeout: float):
+async def run(*args: str, timeout: float, progress=None):
     process = await asyncio.create_subprocess_exec(
         *args, stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE if progress else asyncio.subprocess.DEVNULL,
     )
     try:
         async with asyncio.timeout(timeout):
+            if progress:
+                previous = -1
+                while line := await process.stderr.readline():
+                    # Solo la percentuale tipizzata attraversa il boundary; mai log grezzi.
+                    match = re.fullmatch(rb"whisper_print_progress_callback: progress =\s*(\d{1,3})%\s*", line)
+                    if match and previous < int(match[1]) <= 100:
+                        previous = int(match[1])
+                        await progress({"phase": "transcribing", "percent": previous})
             if await process.wait() != 0:
                 raise AudioError()
     finally:
@@ -34,7 +44,9 @@ async def run(*args: str, timeout: float):
             await process.wait()
 
 
-async def transcribe(audio: bytes, language: str) -> dict:
+async def transcribe(audio: bytes, language: str, progress=None) -> dict:
+    if progress:
+        await progress({"phase": "preparing"})
     if not Path(MODEL).is_file():
         return {"error": "unavailable"}
     # Tutti i file sono in tmpfs privato; anche errori/cancellazioni eliminano tutto.
@@ -59,10 +71,12 @@ async def transcribe(audio: bytes, language: str) -> dict:
         except (AudioError, wave.Error, EOFError):
             return {"error": "invalid_audio"}
         try:
+            if progress:
+                await progress({"phase": "transcribing"})
             await run(
                 "whisper-cli", "-m", MODEL, "-f", str(pcm), "-l", language,
                 "-t", "2", "--no-gpu", "-otxt", "-of", str(output),
-                "-nt", "-np", "-sns", timeout=90,
+                "-nt", "-np", "-sns", "-pp", timeout=90, progress=progress,
             )
         except AudioError:
             return {"error": "unavailable"}
@@ -92,7 +106,10 @@ async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, lock
                 if type(size) is not int or not 0 < size <= MAX_BYTES or language not in ("it", "en", "auto"):
                     raise ValueError()
                 audio = await reader.readexactly(size)
-            task = asyncio.create_task(transcribe(audio, language))
+            task = asyncio.create_task(
+                transcribe(audio, language, reply) if header.get("progress") is True
+                else transcribe(audio, language)
+            )
             disconnected = asyncio.create_task(reader.read(1))
             try:
                 done, _ = await asyncio.wait((task, disconnected), return_when=asyncio.FIRST_COMPLETED)
