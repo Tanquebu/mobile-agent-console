@@ -122,8 +122,9 @@ ruoli, limiti e singola trascrizione concorrente restano applicati.
 
 Caricamento e preparazione usano una barra indeterminata. Durante Whisper
 vengono mostrate solo le percentuali reali del callback `-pp`, che possono
-arrivare a scatti, soprattutto con audio brevi. Non è una stima dei secondi
-restanti. Le altre righe stderr vengono scartate in memoria e non inoltrate
+arrivare a scatti. Gli audio brevi possono terminare senza percentuali
+intermedie: in quel caso la barra resta indeterminata fino al risultato.
+Non è una stima dei secondi restanti. Le altre righe stderr vengono scartate in memoria e non inoltrate
 al browser o ai log. Il testo resta disponibile soltanto a trascrizione finita.
 L'annullamento dello stream chiude il socket e interrompe il subprocess.
 
