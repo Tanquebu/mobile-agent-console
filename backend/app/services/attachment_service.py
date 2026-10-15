@@ -48,6 +48,23 @@ MP4_MAJOR_BRANDS = frozenset(
 )
 
 
+# M4A dichiarato esplicitamente (Memo vocali iOS). I registratori Android
+# scrivono spesso audio AAC con brand generico (``isom``/``mp42``): per un
+# allegato dichiarato audio M4A si accettano anche quelli, visto che e' il
+# tipo dichiarato a decidere l'uso, mentre gli artefatti senza dichiarazione
+# restano legati al solo brand ``M4A ``.
+M4A_MAJOR_BRANDS = frozenset({b"M4A "})
+M4A_MEDIA_TYPES = frozenset({"audio/mp4", "audio/x-m4a", "audio/m4a"})
+
+
+def is_m4a(prefix: bytes) -> bool:
+    return (
+        len(prefix) >= 12
+        and prefix[4:8] == b"ftyp"
+        and prefix[8:12] in M4A_MAJOR_BRANDS | MP4_MAJOR_BRANDS
+    )
+
+
 def is_mp3(prefix: bytes) -> bool:
     if prefix.startswith(b"ID3"):
         return True
@@ -153,6 +170,10 @@ class AttachmentService:
             if not is_ogg_opus(prefix):
                 raise AttachmentError("Attachment content does not match Ogg Opus audio")
             return ".opus"
+        if normalized in M4A_MEDIA_TYPES:
+            if not is_m4a(prefix):
+                raise AttachmentError("Attachment content does not match M4A audio")
+            return ".m4a"
         if normalized == "video/mp4":
             if not is_mp4(prefix):
                 raise AttachmentError("Attachment content does not match its media type")
@@ -190,7 +211,7 @@ class AttachmentService:
 
     def preview_path(self, session_id: str, attachment_id: str) -> Path:
         attachment = self.get(session_id, attachment_id)
-        if attachment.media_type in {"audio/ogg", "audio/mpeg", "audio/mp3"}:
+        if attachment.media_type in {"audio/ogg", "audio/mpeg", "audio/mp3", "audio/mp4"}:
             path = self.storage_root / session_id / Path(attachment.path).name
             try:
                 with path.open("rb") as handle:
@@ -220,9 +241,13 @@ class AttachmentService:
         normalized_media_type = media_type.split(";", 1)[0].strip().lower()
         if normalized_media_type == "application/octet-stream" and Path(name).suffix.lower() in {".opus", ".ogg"}:
             normalized_media_type = "audio/ogg"
+        if normalized_media_type == "application/octet-stream" and Path(name).suffix.lower() == ".m4a":
+            normalized_media_type = "audio/mp4"
         extension = self.extension_for(normalized_media_type, content)
         if extension == ".opus":
             normalized_media_type = "audio/ogg"
+        if extension == ".m4a":
+            normalized_media_type = "audio/mp4"
         content_hash = hashlib.sha256(content).hexdigest()
         attachment_id = uuid4().hex
         session_dir = self.storage_root / session_id

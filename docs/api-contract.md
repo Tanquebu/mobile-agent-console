@@ -352,7 +352,7 @@ non invia Enter. Risposta `202 {"accepted":true}`.
 Richiede autenticazione, CSRF e il database dei metadati (`503` se
 `MAC_DATABASE_AUTH_ENABLED` è spento, come per archivi/audit). Il body è il
 contenuto binario del singolo file e `Content-Type` deve essere uno dei tipi
-consentiti: PNG, JPEG, WebP, PDF, MP3, Ogg Opus (`.opus`/`.ogg`), testo UTF-8, Markdown, CSV, JSON o XML. La
+consentiti: PNG, JPEG, WebP, PDF, MP3, M4A, Ogg Opus (`.opus`/`.ogg`), testo UTF-8, Markdown, CSV, JSON o XML. La
 dimensione massima predefinita è 10 MiB (`MAC_MAX_ATTACHMENT_BYTES`); la
 somma degli allegati della sessione non può superare
 `MAC_MAX_ATTACHMENT_BYTES_PER_SESSION` (100 MiB per default). Se il contenuto
@@ -456,8 +456,8 @@ dei metadati assente.
   root di sola anteprima. Un conflitto mantiene la bozza nell'editor.
 
 
-Gli allegati Ogg Opus sono normalizzati a `audio/ogg` dopo la verifica del
-contenuto. `GET /api/v1/sessions/{id}/attachments/{attachment_id}/preview`
+Gli allegati Ogg Opus sono normalizzati a `audio/ogg` e gli M4A a `audio/mp4`
+dopo la verifica del contenuto. `GET /api/v1/sessions/{id}/attachments/{attachment_id}/preview`
 serve anche gli allegati audio con autenticazione, isolamento per sessione,
 `X-Content-Type-Options: nosniff` e supporto HTTP Range (`206`). Per le immagini
 continua a restituire la miniatura JPEG.

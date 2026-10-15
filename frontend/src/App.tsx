@@ -8642,7 +8642,7 @@ function Console({
           className="file-input"
           type="file"
           multiple
-          accept=".csv,.json,.md,.markdown,.mp3,.opus,.ogg,.mp4,.pdf,.txt,.xml,audio/mpeg,audio/ogg,audio/opus,video/mp4,image/jpeg,image/png,image/webp"
+          accept=".csv,.json,.md,.markdown,.mp3,.m4a,.opus,.ogg,.mp4,.pdf,.txt,.xml,audio/mpeg,audio/mp4,audio/x-m4a,audio/ogg,audio/opus,video/mp4,image/jpeg,image/png,image/webp"
           onChange={(event) => void selectFiles(event.target.files)}
         />
         {showSpecialKeys && (

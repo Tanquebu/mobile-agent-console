@@ -791,6 +791,7 @@ function mediaTypeFromName(name: string): string {
     md: "text/markdown",
     markdown: "text/markdown",
     mp3: "audio/mpeg",
+    m4a: "audio/mp4",
     opus: "audio/ogg",
     ogg: "audio/ogg",
     mp4: "video/mp4",

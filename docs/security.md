@@ -327,6 +327,12 @@ Le anteprime degli allegati audio sono autenticate, isolate per sessione,
 ricontrollano la firma e supportano Range con `nosniff`. Anche directory e
 artefatti usano lo stesso riconoscimento; altri codec Ogg restano esclusi.
 
+Gli allegati M4A (`.m4a`, dichiarati `audio/mp4`, `audio/x-m4a` o `audio/m4a`)
+richiedono un box `ftyp` con brand `M4A ` oppure uno dei brand MP4 generici
+usati dai registratori Android (`isom`, `mp42`...); il MIME è normalizzato a
+`audio/mp4`. MOV e altri container restano rifiutati. Per artefatti e
+directory, dove manca un tipo dichiarato, vale solo il brand `M4A `.
+
 La dettatura locale (ADR 017) richiede ruolo operator/admin e CSRF, limita
 upload a 10 MiB, durata a 60 secondi più tolleranza encoder di un secondo e
 frequenza a 6/minuto/client. Una sola trascrizione concorrente; worker

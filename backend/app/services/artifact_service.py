@@ -3,12 +3,19 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .attachment_service import SIGNATURE_MEDIA_TYPES, TEXT_MEDIA_TYPES, is_mp3, is_mp4, is_ogg_opus
+from .attachment_service import (
+    M4A_MAJOR_BRANDS,
+    SIGNATURE_MEDIA_TYPES,
+    TEXT_MEDIA_TYPES,
+    is_mp3,
+    is_mp4,
+    is_ogg_opus,
+)
 
-# M4A con un major brand esplicito: non basta l'estensione, perché artefatti e
-# browser di directory espongono file prodotti da processi esterni. Tenere il
-# riconoscimento separato evita anche di classificare come video un audio MP4.
-M4A_MAJOR_BRANDS = frozenset({b"M4A "})
+# M4A con un major brand esplicito (M4A_MAJOR_BRANDS): non basta l'estensione,
+# perché artefatti e browser di directory espongono file prodotti da processi
+# esterni. Tenere il riconoscimento separato evita anche di classificare come
+# video un audio MP4.
 
 # Metadato di passaggio tra agente e modale di archiviazione. Non e' una
 # consegna: resta escluso dall'elenco/download degli artefatti e viene copiato
