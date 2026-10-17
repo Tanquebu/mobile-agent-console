@@ -162,9 +162,9 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Avanzamento della dettatura",
+  title: "Modifica Markdown negli artefatti",
   description:
-    "Segui la trascrizione con la barra di avanzamento. Dopo l’invio del testo, la conferma della dettatura scompare automaticamente.",
+    "Puoi modificare i file Markdown anche dalla cartella artefatti, comprese le sottocartelle. Dopo il salvataggio l’anteprima si aggiorna automaticamente.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -1302,6 +1302,7 @@ const PREVIEWABLE_HTML = /\.html?$/i;
 type PreviewKind = "image" | "video" | "audio" | "text" | "markdown" | "html";
 
 type PreviewContent = {
+  editPath?: string;
   editable?: boolean;
   content: string;
   truncated: boolean;
@@ -1539,7 +1540,22 @@ function artifactPreviewSource(sessionId: string, item: Artifact): PreviewSource
     name: item.name,
     modifiedAt: item.modified_at,
     url: isMedia ? artifactDownloadUrl(sessionId, item.name) : null,
-    fetchContent: () => fetchArtifactContent(sessionId, item.name).then((text) => ({ content: text, truncated: false })),
+    sessionId,
+    fetchContent: async () => {
+      const content = await fetchArtifactContent(sessionId, item.name);
+      if (kind === "markdown") {
+        try {
+          const directory = await fetchArtifactDirectory(sessionId);
+          const path = directory.path.replace(/\/$/, "") + "/" + item.name;
+          const file = await fetchFile(sessionId, path);
+          return { content, truncated: false, editable: file.editable, editPath: file.path };
+        } catch {
+          // La lettura degli artefatti resta disponibile se il percorso non è
+          // accessibile all'editor (ad esempio una root di sola anteprima).
+        }
+      }
+      return { content, truncated: false };
+    },
   };
 }
 
@@ -2007,6 +2023,7 @@ function PreviewModal({
   const [content, setContent] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [editable, setEditable] = useState(false);
+  const [editPath, setEditPath] = useState<string | undefined>();
   const markdownEditor = useContext(MarkdownEditorContext);
   const [refreshVersion, setRefreshVersion] = useState(0);
   useEffect(() => {
@@ -2056,6 +2073,7 @@ function PreviewModal({
         setContent(value.content);
         setTruncated(value.truncated);
         setEditable(value.editable === true);
+        setEditPath(value.editPath);
       })
       .catch((value) => {
         if (!cancelled) {
@@ -2152,7 +2170,7 @@ function PreviewModal({
       </header>
       <div className="preview-toolbar">
         {source.kind === "markdown" && source.sessionId && editable && !loading && !error && markdownEditor && (
-          <button type="button" className="preview-option-btn" onClick={() => markdownEditor(source.sessionId!, source.name)}>{t.editMarkdown}</button>
+          <button type="button" className="preview-option-btn" onClick={() => markdownEditor(source.sessionId!, editPath ?? source.name)}>{t.editMarkdown}</button>
         )}
         <nav className="preview-navigation" aria-label={t.previewNavigation}>
           <button
