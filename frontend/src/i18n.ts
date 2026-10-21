@@ -134,6 +134,15 @@ export const translations = {
     stateIdle: "Completato o inattivo",
     stateWaitingInput: "Attende feedback",
     stateWaitingAuth: "Attende autorizzazione",
+    authPendingTitle: "L'agente è fermo: attende la tua autorizzazione",
+    authPendingHint: "Non sta ragionando: finché non rispondi resta bloccato.",
+    authApprove: "Conferma selezione (Invio)",
+    authApproveTitle: "Invia Invio: conferma l'opzione evidenziata nel dialogo (di norma \"Sì, procedi\")",
+    authReject: "Rifiuta (Esc)",
+    authOpenTerminal: "Apri Terminale",
+    authPendingCount: "Autorizzazioni in attesa",
+    authPendingNone: "Nessuna autorizzazione in attesa",
+    authPendingCurrent: "questa sessione",
     stateUnknown: "Stato non rilevato",
 
     // Permissions legend
@@ -377,6 +386,15 @@ export const translations = {
     stateIdle: "Completed or idle",
     stateWaitingInput: "Awaiting feedback",
     stateWaitingAuth: "Awaiting authorization",
+    authPendingTitle: "The agent is stopped: it is waiting for your approval",
+    authPendingHint: "It is not thinking: it stays blocked until you answer.",
+    authApprove: "Confirm selection (Enter)",
+    authApproveTitle: "Sends Enter: confirms the highlighted option in the dialog (usually \"Yes, proceed\")",
+    authReject: "Reject (Esc)",
+    authOpenTerminal: "Open Terminal",
+    authPendingCount: "Pending authorizations",
+    authPendingNone: "No pending authorizations",
+    authPendingCurrent: "this session",
     stateUnknown: "State undetected",
 
     // Permissions legend

@@ -1076,6 +1076,41 @@ function MarkdownContent({ content, onPreviewPath }: { content: string; onPrevie
 }
 
 // Componente per un singolo blocco chat con stato espanso/collassato
+function AuthorizationPendingCard({
+  summary,
+  readOnly,
+  onAnswer,
+  onOpenTerminal,
+}: {
+  summary: string | null;
+  readOnly: boolean;
+  onAnswer: (key: "Enter" | "Escape") => void;
+  onOpenTerminal: () => void;
+}) {
+  const t = translations[readLanguage()];
+  // Le viste Blocchi/Cronologia di Codex e Claude mostrano la cronologia
+  // nativa, dove il dialogo di approvazione del TUI non compare: senza
+  // questa card l'ultimo blocco sembra un turno ancora in corso.
+  return (
+    <article className="chat-block auth-pending" role="alert">
+      <strong>🔒 {t.authPendingTitle}</strong>
+      <p>{t.authPendingHint}</p>
+      {summary && <pre>{summary}</pre>}
+      <div className="auth-pending-actions">
+        {!readOnly && (
+          <>
+            <button type="button" onClick={() => onAnswer("Enter")} title={t.authApproveTitle}>
+              {t.authApprove}
+            </button>
+            <button type="button" onClick={() => onAnswer("Escape")}>{t.authReject}</button>
+          </>
+        )}
+        <button type="button" onClick={onOpenTerminal}>{t.authOpenTerminal}</button>
+      </div>
+    </article>
+  );
+}
+
 function ChatBlockItem({
   block,
   index,
@@ -3535,6 +3570,92 @@ function diskSpaceItemText(item: DiskSpaceState["filesystems"][number]): string 
   if (!item.available) return `${item.label} non leggibile`;
   const percent = item.used_percent === null ? "" : ` (${Math.round(item.used_percent)}% usato)`;
   return `${item.label} ${formatSize(item.free_bytes)} liberi${percent}`;
+}
+
+/**
+ * Icona con contatore delle sessioni ferme su un dialogo di autorizzazione:
+ * spenta a zero, accesa quando almeno un agente attende. Il click apre
+ * l'elenco a comparsa, così l'avviso non occupa spazio fisso nella chat.
+ */
+function PendingAuthorizations({
+  statuses,
+  sessions,
+  currentSessionId,
+  onOpenList,
+  onSelect,
+}: {
+  statuses: Record<string, AgentStatus>;
+  sessions: Session[];
+  currentSessionId?: string;
+  onOpenList?: () => void;
+  onSelect: (session: Session) => void;
+}) {
+  const t = translations[readLanguage()];
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const pending = Object.values(statuses).filter((status) => status.state === "waiting_authorization");
+  const count = pending.length;
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+
+  useEffect(() => {
+    if (count === 0) setOpen(false);
+  }, [count]);
+
+  return (
+    <div className="pending-auth-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className={`topbar-pill pending-auth-pill ${count > 0 ? "lit" : ""}`}
+        aria-label={`${t.authPendingCount}: ${count}`}
+        title={count > 0 ? `${t.authPendingCount}: ${count}` : t.authPendingNone}
+        aria-expanded={open}
+        aria-haspopup="true"
+        disabled={count === 0}
+        onClick={() => {
+          if (!open) onOpenList?.();
+          setOpen((value) => !value);
+        }}
+      >
+        <span aria-hidden="true">🔒</span>
+        {count > 0 && <b className="pending-auth-count">{count}</b>}
+      </button>
+      {open && (
+        <div className="pending-auth-list" role="menu" aria-label={t.authPendingCount}>
+          <strong>{t.authPendingCount}</strong>
+          {pending.map((status) => {
+            const session = sessions.find((item) => item.id === status.session_id);
+            const current = status.session_id === currentSessionId;
+            return (
+              <button
+                type="button"
+                role="menuitem"
+                key={status.session_id}
+                disabled={!session}
+                onClick={() => {
+                  setOpen(false);
+                  if (session && !current) onSelect(session);
+                }}
+              >
+                <span className="pending-auth-name">
+                  {session?.name ?? `#${status.session_id}`}
+                  <small> · {status.provider}{current ? ` · ${t.authPendingCurrent}` : ""}</small>
+                </span>
+                {status.summary && <span className="pending-auth-summary">{status.summary}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function DiskSpaceAlert({ state, compact = false }: { state: DiskSpaceState | null; compact?: boolean }) {
@@ -6802,6 +6923,7 @@ function SessionList({
               ＋
             </button>
           )}
+          <PendingAuthorizations statuses={agentStatusBySession} sessions={sessions} onSelect={(session) => onOpen(session)} />
           {notifySupported && (
             <button
               type="button"
@@ -7561,15 +7683,18 @@ function Console({
   const previousFitRef = useRef("");
   const [showSwitcher, setShowSwitcher] = useState(false);
   const [switcherSessions, setSwitcherSessions] = useState<Session[]>([]);
+  // Il contatore autorizzazioni chiede l'elenco sessioni (per i nomi) solo
+  // alla prima apertura; da lì resta aggiornato col poll del menu.
+  const [loadSwitcherSessions, setLoadSwitcherSessions] = useState(false);
   const [agentStatusBySession, setAgentStatusBySession] = useState<Record<string, AgentStatus>>({});
   const [providerLimits, setProviderLimits] = useState<ProviderRateLimits | null>(null);
   const ownStatus = agentStatusBySession[session.id];
 
-  // Stato/permessi per il menu di cambio rapido e per il badge contesto
-  // qui sotto condividono lo stesso poll: la sessione agentica lo vuole
-  // sempre attivo, il menu solo mentre è aperto.
+  // Stato/permessi per il menu di cambio rapido, il badge contesto e il
+  // contatore delle autorizzazioni in attesa condividono lo stesso poll,
+  // sempre attivo: il contatore deve accendersi anche quando la sessione
+  // aperta non è agentica.
   useEffect(() => {
-    if (!agenticStatus && !showSwitcher) return;
     let active = true;
     const refresh = () => {
       listAgentStatuses()
@@ -7585,10 +7710,10 @@ function Console({
       active = false;
       window.clearInterval(interval);
     };
-  }, [agenticStatus, showSwitcher]);
+  }, []);
 
   useEffect(() => {
-    if (!showSwitcher) return;
+    if (!showSwitcher && !loadSwitcherSessions) return;
     let active = true;
     const refresh = () => {
       listSessions()
@@ -7601,7 +7726,7 @@ function Console({
       active = false;
       window.clearInterval(interval);
     };
-  }, [showSwitcher]);
+  }, [showSwitcher, loadSwitcherSessions]);
 
   useEffect(() => {
     if (!agentic) return;
@@ -8171,6 +8296,15 @@ function Console({
     }
   }
 
+  async function answerAuthorization(key: "Enter" | "Escape") {
+    setControlError("");
+    try {
+      await sendKey(session.id, key, false, paneId || undefined);
+    } catch (value) {
+      setControlError(errorMessage(value));
+    }
+  }
+
   async function openCodexPermissions() {
     setControlError("");
     try {
@@ -8288,6 +8422,13 @@ function Console({
           )}
         </div>
         <span className={`status ${connection}`}>{CONNECTION_LABEL[connection]}</span>
+        <PendingAuthorizations
+          statuses={agentStatusBySession}
+          sessions={switcherSessions}
+          currentSessionId={session.id}
+          onOpenList={() => setLoadSwitcherSessions(true)}
+          onSelect={onSwitch}
+        />
         <button
           type="button"
           className="icon-button session-switcher-toggle"
@@ -8511,6 +8652,14 @@ function Console({
             {history && history.messages.length === 0 && (
               <p className="output-waiting">Nessun messaggio testuale disponibile.</p>
             )}
+            {ownStatus?.state === "waiting_authorization" && (
+              <AuthorizationPendingCard
+                summary={ownStatus.summary}
+                readOnly={identity.role === "viewer"}
+                onAnswer={(key) => void answerAuthorization(key)}
+                onOpenTerminal={() => setOutputMode("terminal")}
+              />
+            )}
           </div>
         ) : outputMode === "blocks" && agenticView ? (
           <div
@@ -8578,6 +8727,14 @@ function Console({
               ))
             ) : (
               <p className="output-waiting">In attesa dell'output…</p>
+            )}
+            {ownStatus?.state === "waiting_authorization" && (
+              <AuthorizationPendingCard
+                summary={ownStatus.summary}
+                readOnly={identity.role === "viewer"}
+                onAnswer={(key) => void answerAuthorization(key)}
+                onOpenTerminal={() => setOutputMode("terminal")}
+              />
             )}
           </div>
         ) : (
