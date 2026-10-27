@@ -147,6 +147,9 @@ def collect(args: argparse.Namespace) -> dict[str, object]:
             {
                 "session_id": pane["session_id"],
                 "provider": "claude",
+                # Id della conversazione (nome del transcript): permette al
+                # backend di riprendere proprio questa con `claude --resume`.
+                "provider_session_id": claude_session_id.lower(),
                 **normalized,
             }
         )

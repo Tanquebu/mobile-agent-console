@@ -1,4 +1,5 @@
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -7,6 +8,9 @@ from typing import Literal
 MAX_HISTORY_FILE_BYTES = 2 * 1024 * 1024
 MAX_MESSAGES_PER_SESSION = 500
 MAX_MESSAGE_CHARS = 32 * 1024
+UUID_PATTERN = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+)
 
 
 @dataclass(frozen=True)
@@ -33,7 +37,7 @@ class ClaudeHistoryService:
         self.path = Path(path)
         self.max_age_seconds = max_age_seconds
 
-    def read(self, session_id: str, pane_id: str | None = None) -> ClaudeHistory | None:
+    def _load(self) -> tuple[datetime, list] | None:
         try:
             if self.path.stat().st_size > MAX_HISTORY_FILE_BYTES:
                 return None
@@ -51,6 +55,13 @@ class ClaudeHistoryService:
         sessions = payload.get("sessions")
         if not isinstance(sessions, list):
             return None
+        return collected_at, sessions
+
+    def read(self, session_id: str, pane_id: str | None = None) -> ClaudeHistory | None:
+        loaded = self._load()
+        if loaded is None:
+            return None
+        collected_at, sessions = loaded
         for item in sessions:
             parsed = _session(item, collected_at, self.provider)
             if (
@@ -61,6 +72,30 @@ class ClaudeHistoryService:
             ):
                 return parsed
         return None
+
+    def provider_session_id(self, session_id: str) -> str | None:
+        """Id della conversazione dell'agente per la sessione tmux, o None.
+
+        Stessi controlli di `read` (dimensione, versione, freschezza). Con piu'
+        entry per la stessa sessione (pane Codex multipli) gli id devono
+        coincidere: niente dato piuttosto che dato sbagliato.
+        """
+        loaded = self._load()
+        if loaded is None:
+            return None
+        _, sessions = loaded
+        found: set[str] = set()
+        for item in sessions:
+            if (
+                isinstance(item, dict)
+                and item.get("session_id") == session_id
+                and item.get("provider") == self.provider
+            ):
+                value = item.get("provider_session_id")
+                if not isinstance(value, str) or not UUID_PATTERN.fullmatch(value):
+                    return None
+                found.add(value)
+        return found.pop() if len(found) == 1 else None
 
 
 def _timestamp(value: object) -> datetime | None:

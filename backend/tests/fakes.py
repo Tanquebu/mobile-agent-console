@@ -23,6 +23,8 @@ class FakeTmux:
         self.terminated: list[str] = []
         self.renamed: list[tuple[str, str]] = []
         self.created: list[tuple[str, str, str, bool]] = []
+        # Un elemento per ogni create_session: l'id conversazione passato (o None).
+        self.resume_ids: list[str | None] = []
         self.server_down = False
         self.duplicate_name = False
         # Simula la sessione di servizio riservata (INC-HOST-01): esclusa da
@@ -54,6 +56,7 @@ class FakeTmux:
         directory: str,
         profile: str = "shell",
         resume: bool = False,
+        resume_id: str | None = None,
     ) -> None:
         if self.server_down:
             raise TmuxError("Host tmux server is not running; start tmux on the host first")
@@ -62,6 +65,7 @@ class FakeTmux:
         if any(item.name == session_id for item in self.sessions.values()):
             raise TmuxError(f"duplicate session: {session_id}")
         self.created.append((session_id, directory, profile, resume))
+        self.resume_ids.append(resume_id)
         new_id = str(max((int(item) for item in self.sessions), default=0) + 1)
         self.sessions[new_id] = TmuxSession(
             new_id,

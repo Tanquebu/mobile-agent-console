@@ -211,3 +211,17 @@ nel manager systemd utente, configurare `MAC_INSTALL_DIR` e
 poi abilitare il timer e il flag Compose. Il rollback disabilita flag e timer;
 il derivato può essere eliminato separatamente. Nessun mount di `~/.codex`
 o `/proc` viene aggiunto al backend; nessuna sessione tmux viene ricreata.
+
+## Addendum: id conversazione per il resume diretto
+
+I collector Claude e Codex esportano ora in ogni voce anche
+`provider_session_id`, l'UUID minuscolo della conversazione (nome del
+transcript Claude; suffisso UUID del nome del rollout Codex, omesso se non
+combacia). All'archiviazione il backend lo legge con
+`ClaudeHistoryService.provider_session_id` (stessi controlli di
+dimensione/versione/freschezza di `read`; per Codex con piu' pane e id
+discordanti restituisce `None`) e lo salva in `archived_sessions`. Al restore
+`TmuxService.create_session(resume=True, resume_id=...)` lancia
+`claude --resume "$1"` / `codex resume "$1"` passando l'id come argomento
+posizionale, dopo averlo validato con una regex UUID stretta; senza id si
+ricade sul selettore nativo.

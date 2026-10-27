@@ -32,14 +32,22 @@ test("la vista Blocchi mantiene il punto di lettura quando Segui output è in pa
 });
 
 test("Clear e Model inviano testo ed Enter come operazioni distinte solo nei controlli agentici", () => {
-  assert.match(consoleView, /await sendText\(session\.id, "\/clear", \[\], paneId \|\| undefined\);[\s\S]*await sendEnter\(session\.id, paneId \|\| undefined\)/);
-  assert.match(consoleView, /await sendText\(session\.id, "\/model", \[\], paneId \|\| undefined\);[\s\S]*await sendEnter\(session\.id, paneId \|\| undefined\)/);
+  assert.match(consoleView, /await queueText\(session\.id, "\/clear", \[\], paneId \|\| undefined\);[\s\S]*await queueKey\("Enter"\)/);
+  assert.match(consoleView, /await queueText\(session\.id, "\/model", \[\], paneId \|\| undefined\);[\s\S]*await queueKey\("Enter"\)/);
   assert.match(consoleView, /const agenticStatus = agentic \|\| opencode;/);
   assert.match(consoleView, /\{agenticStatus && \([\s\S]*onClick=\{\(\) => void runClear\(\)\}[\s\S]*\{clearing \? "Clear…" : "Clear"\}/);
   assert.match(consoleView, /\{agenticStatus && \([\s\S]*onClick=\{\(\) => void runModel\(\)\}[\s\S]*\{changingModel \? "Model…" : "Model"\}/);
   assert.match(consoleView, /disabled=\{connection === "closed" \|\| compacting \|\| clearing \|\| changingModel\}/);
   assert.doesNotMatch(consoleView, /sendText\([^\n]*"\/clear[^\n]*Enter/);
   assert.doesNotMatch(consoleView, /sendText\([^\n]*"\/model[^\n]*Enter/);
+});
+
+test("testo e tasti passano da un'unica coda, l'Enter non supera il testo", () => {
+  assert.match(consoleView, /const run = controlQueueRef\.current\.then\(task, task\);/);
+  assert.match(consoleView, /await sendText\(\.\.\.args\);\s*lastTextAtRef\.current = Date\.now\(\);/);
+  assert.match(consoleView, /lastTextAtRef\.current \+ TEXT_SETTLE_MS - Date\.now\(\)[\s\S]*await sendKey\(session\.id, key, confirmed, target\)/);
+  assert.match(consoleView, /async function pressEnter\(\) \{[\s\S]*?await queueKey\("Enter"\)/);
+  assert.doesNotMatch(consoleView, /await sendEnter\(/);
 });
 
 test("il selettore Allega abilita MP3 e MP4", () => {

@@ -45,6 +45,7 @@ class ArchivedSession(Base):
     profile: Mapped[str] = mapped_column(String(32))
     agent_session_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     summary: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    provider_session_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     archived_by: Mapped[str] = mapped_column(String(64))
     archived_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)

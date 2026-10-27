@@ -41,6 +41,7 @@ class ArchiveService:
         archived_by: str,
         agent_session_name: str | None = None,
         summary: str | None = None,
+        provider_session_id: str | None = None,
     ) -> ArchivedSession:
         if profile not in PROFILES:
             raise ValueError("Unsupported profile")
@@ -51,6 +52,7 @@ class ArchiveService:
             profile=profile,
             agent_session_name=agent_session_name,
             summary=summary,
+            provider_session_id=provider_session_id,
             archived_by=archived_by,
             archived_at=datetime.now(UTC),
         )

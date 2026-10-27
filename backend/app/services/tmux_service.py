@@ -106,6 +106,17 @@ RESUME_PROFILE_ARGV = {
     "opencode": _OPENCODE_LAUNCH,
     "opencode_yolo": _OPENCODE_YOLO_LAUNCH,
 }
+# Ripresa diretta di una conversazione nota (id UUID dal collector host-side):
+# l'id e' un argomento posizionale ($1), mai interpolato nella stringa di
+# shell. Costanti server-side per i soli profili che supportano la ripresa
+# per id.
+RESUME_ID_ARGV = {
+    "codex": ("bash", "-l", "-c", 'exec codex resume "$1"', "bash"),
+    "claude": ("bash", "-l", "-c", 'exec claude --resume "$1"', "bash"),
+}
+PROVIDER_SESSION_ID = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+)
 # Variabili d'ambiente per profilo, passate a `tmux new-session -e` come
 # costante server-side — mai una stringa di shell, mai un file da montare
 # sull'host. E' il meccanismo scelto da ROOT per consegnare la policy dei
@@ -133,6 +144,8 @@ class TmuxSession:
     current_command: str
     activity_at: datetime
     created_at: datetime | None = None
+    # Directory corrente del pane attivo (`#{pane_current_path}`).
+    path: str | None = None
 
 
 @dataclass(frozen=True)
@@ -154,6 +167,7 @@ class TmuxGateway(Protocol):
         directory: str,
         profile: str = "shell",
         resume: bool = False,
+        resume_id: str | None = None,
     ) -> None: ...
     async def rename_session(self, session_id: str, name: str) -> None: ...
     async def list_sessions(self) -> list[TmuxSession]: ...
@@ -269,7 +283,8 @@ class TmuxService:
     async def list_sessions(self) -> list[TmuxSession]:
         fmt = (
             "#{session_id}\t#{session_attached}\t#{session_windows}"
-            "\t#{pane_current_command}\t#{session_activity}\t#{session_created}\t#{session_name}"
+            "\t#{pane_current_command}\t#{session_activity}\t#{session_created}"
+            "\t#{pane_current_path}\t#{session_name}"
         )
         try:
             raw = await self._run("list-sessions", "-F", fmt)
@@ -280,7 +295,15 @@ class TmuxService:
             parts = line.split("\t")
             if len(parts) < 6:
                 continue
-            if len(parts) >= 7 and parts[5].isdigit():
+            path: str | None = None
+            if len(parts) >= 8 and parts[5].isdigit():
+                # Assunzione documentata: `pane_current_path` precede il
+                # nome (che puo' contenere tab) e non contiene tab; i path
+                # con spazi sono ok, un path con tab sposterebbe i campi.
+                raw_id, attached, windows, command, activity, created = parts[:6]
+                path = parts[6] or None
+                name = "\t".join(parts[7:])
+            elif len(parts) >= 7 and parts[5].isdigit():
                 raw_id, attached, windows, command, activity, created = parts[:6]
                 name = "\t".join(parts[6:])
             else:
@@ -306,6 +329,7 @@ class TmuxService:
                     current_command=command,
                     activity_at=datetime.fromtimestamp(int(activity), tz=UTC),
                     created_at=created_at,
+                    path=path,
                 )
             )
         return sessions
@@ -362,11 +386,18 @@ class TmuxService:
         directory: str,
         profile: str = "shell",
         resume: bool = False,
+        resume_id: str | None = None,
     ) -> None:
         session_id = self.validate_session_name(session_id)
         command = (RESUME_PROFILE_ARGV if resume else PROFILE_ARGV).get(profile)
         if command is None:
             raise ValueError("Unsupported profile")
+        if resume and resume_id is not None and profile in RESUME_ID_ARGV:
+            # Difesa in profondita': anche se l'id arriva da dati interni,
+            # solo un UUID minuscolo strict raggiunge l'argv.
+            if not PROVIDER_SESSION_ID.fullmatch(resume_id):
+                raise ValueError("Invalid resume id")
+            command = (*RESUME_ID_ARGV[profile], resume_id)
         if self._external_server:
             await self._require_server()
         env_args: list[str] = []

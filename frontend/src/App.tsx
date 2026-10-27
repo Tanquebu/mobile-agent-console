@@ -90,7 +90,6 @@ import {
   Role,
   resizePane,
   scrollPane,
-  sendEnter,
   sendArtifactPrompt,
   sendArchiveSummaryPrompt,
   sendKey,
@@ -197,6 +196,14 @@ function readOrchestratorExpanded(): boolean {
   } catch {
     return false;
   }
+}
+
+function projectNameFromPath(path: string | null | undefined): string | null {
+  if (!path) return null;
+  const trimmed = path.replace(/\/+$/, "");
+  if (!trimmed) return "/";
+  if (/^\/(home\/[^/]+|root|Users\/[^/]+)$/.test(trimmed)) return "~";
+  return trimmed.split("/").pop() || null;
 }
 
 function readRecentSessions(): Session[] {
@@ -4086,7 +4093,8 @@ function ArchiveModal({
   }, []);
 
   async function restore(item: ArchivedSession) {
-    if (!window.confirm(`Rilanciare la sessione “${item.name}”?`)) return;
+    const tr = translations[readLanguage()];
+    if (!window.confirm((item.provider_session_id ? tr.restoreConfirmDirect : tr.restoreConfirmPicker).replace("{name}", item.name))) return;
     setBusyId(item.id);
     setError("");
     try {
@@ -4141,6 +4149,16 @@ function ArchiveModal({
                 {item.agent_session_name && <h3 className="archive-agent-name">{item.agent_session_name}</h3>}
                 <small>{item.profile} · {new Date(item.archived_at).toLocaleString()}</small>
                 <small>{item.directory}</small>
+                {item.provider_session_id ? (
+                  <small
+                    className="archive-resume archive-resume--direct"
+                    title={`${translations[readLanguage()].archiveDirectResumeTitle} (${item.provider_session_id.slice(0, 8)})`}
+                  >
+                    ⏵ {translations[readLanguage()].archiveDirectResume}
+                  </small>
+                ) : (
+                  <small className="archive-resume">{translations[readLanguage()].archivePickerHint}</small>
+                )}
                 {item.summary && <p className="archive-summary">{item.summary}</p>}
                 <small>Archived by {item.archived_by}</small>
               </div>
@@ -7348,6 +7366,14 @@ function SessionList({
                   </strong>
                   <small>
                     {session.current_command}
+                    {projectNameFromPath(session.path) && (
+                      <span
+                        className="session-project"
+                        title={`${translations[readLanguage()].projectTitle}: ${session.path}`}
+                      >
+                        📁 {projectNameFromPath(session.path)}
+                      </span>
+                    )}
                     {agentStatusBySession[session.id]?.context_used_percent != null && (
                       <span
                         className="context-usage"
@@ -7534,6 +7560,8 @@ function SessionList({
   );
 }
 
+const TEXT_SETTLE_MS = 300;
+
 function Console({
   session,
   initialDirectoryPath,
@@ -7600,6 +7628,16 @@ function Console({
   const [panes, setPanes] = useState<Pane[]>([]);
   const [paneId, setPaneId] = useState("");
   const [closingPane, setClosingPane] = useState(false);
+  // Testo ed Enter sono due richieste HTTP indipendenti: senza una coda, un
+  // Enter premuto mentre il testo e' ancora in viaggio (tipico cambiando
+  // sessione, con molte richieste in coda nel browser) arrivava a tmux PRIMA
+  // del testo — Enter su prompt vuoto, testo lasciato in attesa (osservato
+  // nei log nginx: `/keys` completato prima del relativo `/input`). Tutti i
+  // comandi verso il pane passano quindi da questa coda, in ordine; i tasti
+  // aspettano inoltre TEXT_SETTLE_MS dall'ultimo testo, cosi' il TUI ha
+  // finito di assorbire l'incolla prima di ricevere l'Enter.
+  const controlQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const lastTextAtRef = useRef(0);
   const agentic = /codex|claude|agy|antigravity/i.test(session.current_command);
   const claude = /claude/i.test(session.current_command);
   const codex = /codex/i.test(session.current_command);
@@ -8226,12 +8264,34 @@ function Console({
     else if (outputRef.current) outputRef.current.scrollTop = outputRef.current.scrollHeight;
   }
 
+  function enqueueControl<T>(task: () => Promise<T>): Promise<T> {
+    const run = controlQueueRef.current.then(task, task);
+    controlQueueRef.current = run.catch(() => undefined);
+    return run;
+  }
+
+  function queueText(...args: Parameters<typeof sendText>) {
+    return enqueueControl(async () => {
+      await sendText(...args);
+      lastTextAtRef.current = Date.now();
+    });
+  }
+
+  function queueKey(key: Parameters<typeof sendKey>[1], confirmed = false) {
+    const target = paneId || undefined;
+    return enqueueControl(async () => {
+      const wait = lastTextAtRef.current + TEXT_SETTLE_MS - Date.now();
+      if (wait > 0) await new Promise((resolve) => window.setTimeout(resolve, wait));
+      await sendKey(session.id, key, confirmed, target);
+    });
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if ((!draft && attachments.length === 0) || sending || uploading || dictationBusy) return;
     setSending(true);
     try {
-      await sendText(
+      await queueText(
         session.id,
         draft,
         attachments.map((attachment) => attachment.id),
@@ -8290,7 +8350,7 @@ function Console({
     if (!confirmed) return;
     setControlError("");
     try {
-      await sendKey(session.id, key, key === "C-c", paneId || undefined);
+      await queueKey(key, key === "C-c");
     } catch (value) {
       setControlError(errorMessage(value));
     }
@@ -8299,7 +8359,7 @@ function Console({
   async function answerAuthorization(key: "Enter" | "Escape") {
     setControlError("");
     try {
-      await sendKey(session.id, key, false, paneId || undefined);
+      await queueKey(key, false);
     } catch (value) {
       setControlError(errorMessage(value));
     }
@@ -8308,8 +8368,8 @@ function Console({
   async function openCodexPermissions() {
     setControlError("");
     try {
-      await sendText(session.id, "/permissions", [], paneId || undefined);
-      await sendEnter(session.id, paneId || undefined);
+      await queueText(session.id, "/permissions", [], paneId || undefined);
+      await queueKey("Enter");
     } catch (value) {
       setControlError(errorMessage(value));
     }
@@ -8319,8 +8379,8 @@ function Console({
     setCompacting(true);
     setControlError("");
     try {
-      await sendText(session.id, "/compact", [], paneId || undefined);
-      await sendEnter(session.id, paneId || undefined);
+      await queueText(session.id, "/compact", [], paneId || undefined);
+      await queueKey("Enter");
     } catch (value) {
       setControlError(errorMessage(value));
     } finally {
@@ -8332,8 +8392,8 @@ function Console({
     setClearing(true);
     setControlError("");
     try {
-      await sendText(session.id, "/clear", [], paneId || undefined);
-      await sendEnter(session.id, paneId || undefined);
+      await queueText(session.id, "/clear", [], paneId || undefined);
+      await queueKey("Enter");
     } catch (value) {
       setControlError(errorMessage(value));
     } finally {
@@ -8345,8 +8405,8 @@ function Console({
     setChangingModel(true);
     setControlError("");
     try {
-      await sendText(session.id, "/model", [], paneId || undefined);
-      await sendEnter(session.id, paneId || undefined);
+      await queueText(session.id, "/model", [], paneId || undefined);
+      await queueKey("Enter");
     } catch (value) {
       setControlError(errorMessage(value));
     } finally {
@@ -8381,7 +8441,7 @@ function Console({
   async function pressEnter() {
     setControlError("");
     try {
-      await sendEnter(session.id, paneId || undefined);
+      await queueKey("Enter");
     } catch (value) {
       setControlError(errorMessage(value));
     }

@@ -35,17 +35,24 @@ sezione OpenCode.
 
 ## Archivio sessioni
 
-- `GET /api/v1/archives`: elenca i metadati archiviati.
+- `GET /api/v1/archives`: elenca i metadati archiviati. Ogni voce include
+  `provider_session_id` (`string | null`): UUID della conversazione
+  Claude/Codex catturato all'archiviazione dai file history dei collector
+  (solo se il rispettivo flag `*_history_enabled` e' attivo e il file e'
+  fresco), altrimenti `null`.
 - `GET /api/v1/sessions/{id}/archive-draft`: restituisce il riepilogo UTF-8
   opzionale letto dal file riservato `archive-summary.md`, oppure `null`.
 - `POST /api/v1/sessions/{id}/archive-summary-prompt`: invia al pane scelto un
   prompt costante per preparare il file riservato nella cartella artefatti.
 - `POST /api/v1/sessions/{id}/archive`: con `confirmed`, `agent_session_name`
-  e `summary` opzionali salva i metadati revisionati, quindi termina la
-  sessione tmux.
+  e `summary` opzionali salva i metadati revisionati (e, best-effort,
+  `provider_session_id`), quindi termina la sessione tmux.
 - `POST /api/v1/archives/{id}/restore`: con `{"confirmed":true}` ricrea la
-  sessione tramite il profilo server-side; per Codex e Claude apre il selettore
-  nativo di resume, OpenCode riavvia normalmente senza `--continue`, e rimuove
+  sessione tramite il profilo server-side; per Codex e Claude, se la voce ha
+  `provider_session_id`, riprende direttamente quella conversazione
+  (`claude --resume <id>` / `codex resume <id>`, id passato come argomento
+  posizionale e validato come UUID), altrimenti apre il selettore nativo di
+  resume; OpenCode riavvia normalmente senza `--continue`, e rimuove
   la voce dopo il successo.
 - `DELETE /api/v1/archives/{id}`: con `{"confirmed":true}` elimina
   definitivamente i soli metadati.
@@ -129,8 +136,11 @@ l'alert: la PWA lo mostra comunque, segnalando che non è aggiornato.
 Risposta `200`:
 
 ```json
-{"sessions":[{"id":"1","name":"demo","attached":false,"windows":1,"current_command":"python3","activity_at":"2026-07-24T10:00:00Z"}]}
+{"sessions":[{"id":"1","name":"demo","attached":false,"windows":1,"current_command":"python3","activity_at":"2026-07-24T10:00:00Z","path":"/workspace/demo"}]}
 ```
+
+`path` (`string | null`) e' la directory corrente del pane attivo
+(`#{pane_current_path}`); `null` se non disponibile.
 
 ## Snapshot di riavvio
 

@@ -9,6 +9,8 @@ export type Session = {
   // Profilo agente (es. "opencode_yolo"): usato per marcare visivamente le
   // sessioni yolo. Assente nelle sessioni più vecchie, quindi nullable.
   profile: string | null;
+  // cwd del pane attivo; assente con backend più vecchi.
+  path?: string | null;
 };
 
 let csrfToken = "";
@@ -922,6 +924,8 @@ export type ArchivedSession = {
   summary: string | null;
   archived_by: string;
   archived_at: string;
+  // UUID conversazione provider salvato all'archiviazione; assente con backend vecchi.
+  provider_session_id?: string | null;
 };
 
 export async function listArchives(): Promise<ArchivedSession[]> {

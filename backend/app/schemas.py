@@ -36,6 +36,8 @@ class SessionView(BaseModel):
     # Profilo di avvio della sessione (es. "opencode_yolo"), persistito dal
     # backend e filtrato alle sole sessioni vive. `None` se ignoto.
     profile: str | None = None
+    # Directory corrente del pane attivo; `None` se non disponibile.
+    path: str | None = None
 
 
 class SessionList(BaseModel):
@@ -356,6 +358,9 @@ class ArchivedSessionView(BaseModel):
     ]
     agent_session_name: str | None = None
     summary: str | None = None
+    # UUID della conversazione dell'agente (claude/codex) catturato
+    # all'archiviazione; permette il resume diretto. `None` se ignoto.
+    provider_session_id: str | None = None
     archived_by: str
     archived_at: datetime
 

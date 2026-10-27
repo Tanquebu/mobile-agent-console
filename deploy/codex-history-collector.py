@@ -19,6 +19,9 @@ spec = importlib.util.spec_from_file_location(
 provider_states = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(provider_states)
 MAX_OUTPUT_BYTES = 1536 * 1024
+ROLLOUT_UUID = re.compile(
+    r"-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+)
 
 
 def open_transcript(pid: str, root: Path, proc_root: Path = Path("/proc")) -> Path | None:
@@ -100,10 +103,16 @@ def collect(args: argparse.Namespace) -> dict[str, object]:
             normalized = normalize_transcript(path)
         except OSError:
             continue
-        sessions.append({
+        entry = {
             "session_id": pane["session_id"], "pane_id": pane["pane_id"],
             "provider": "codex", **normalized,
-        })
+        }
+        # UUID del thread = suffisso del nome del rollout; se non combacia
+        # il campo viene omesso (niente dato piuttosto che dato sbagliato).
+        match = ROLLOUT_UUID.search(path.stem)
+        if match:
+            entry["provider_session_id"] = match.group(1).lower()
+        sessions.append(entry)
     payload = {"version": 1, "collected_at": utc_timestamp(), "sessions": sessions}
     while len(json.dumps(payload, ensure_ascii=False).encode()) > MAX_OUTPUT_BYTES:
         candidates = [item for item in sessions if item["messages"]]

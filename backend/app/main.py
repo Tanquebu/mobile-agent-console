@@ -1617,6 +1617,21 @@ def create_app(
         # Il profilo persistito (incluse le varianti yolo) prevale sulla
         # derivazione euristica dal comando, che non distingue le due forme.
         profile = profiles.get(session_id) or session_profile(live.current_command)
+        # Best-effort: l'id conversazione serve solo al resume diretto; un
+        # errore non deve mai bloccare l'archiviazione.
+        provider_session_id: str | None = None
+        try:
+            if profile == "claude" and settings.claude_history_enabled:
+                provider_session_id = await asyncio.to_thread(
+                    claude_history.provider_session_id, session_id
+                )
+            elif profile == "codex" and settings.codex_history_enabled:
+                provider_session_id = await asyncio.to_thread(
+                    codex_history.provider_session_id, session_id
+                )
+        except Exception:
+            logger.exception("Unable to read provider session id for %s", session_id)
+            provider_session_id = None
         item = await asyncio.to_thread(
             service.create,
             live.name,
@@ -1625,6 +1640,7 @@ def create_app(
             user.username if user is not None else "legacy",
             payload.agent_session_name,
             payload.summary,
+            provider_session_id,
         )
         try:
             await gateway.terminate_session(session_id)
@@ -1677,6 +1693,7 @@ def create_app(
                 str(directory),
                 item.profile,
                 resume=True,
+                resume_id=item.provider_session_id,
             )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc

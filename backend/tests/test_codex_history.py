@@ -134,6 +134,15 @@ def test_collector_isolates_panes_and_limits_output(tmp_path, monkeypatch):
     result = collector.collect(args)
     assert len(result['sessions']) == 1
     assert result['sessions'][0]['pane_id'] == '10'
+    # Nome senza suffisso UUID: il campo viene omesso.
+    assert 'provider_session_id' not in result['sessions'][0]
+    uuid = '0199ABCD-1234-4abc-8def-0123456789AB'
+    named = tmp_path / f'rollout-2026-10-25T10-00-00-{uuid}.jsonl'
+    write_rollout(named, [record('user', 'Domanda'), record('assistant', 'Risposta')])
+    monkeypatch.setattr(collector, 'open_transcript', lambda *a: named)
+    result = collector.collect(args)
+    assert result['sessions'][0]['provider_session_id'] == uuid.lower()
+    monkeypatch.setattr(collector, 'open_transcript', lambda *a: path)
     monkeypatch.setattr(collector, 'MAX_OUTPUT_BYTES', 500)
     result = collector.collect(args)
     assert result['sessions'][0]['truncated']

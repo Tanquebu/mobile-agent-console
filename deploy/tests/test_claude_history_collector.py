@@ -213,6 +213,7 @@ class CollectStaleCacheRegressionTest(unittest.TestCase):
 
         self.assertEqual(len(result["sessions"]), 1)
         self.assertEqual(result["sessions"][0]["session_id"], "206")
+        self.assertEqual(result["sessions"][0]["provider_session_id"], "new-session-uuid")
 
     def test_no_cache_entry_for_pane_yields_no_session(self) -> None:
         with TemporaryDirectory() as temporary:
