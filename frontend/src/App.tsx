@@ -163,7 +163,7 @@ const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 const LATEST_RELEASE = {
   title: "Richieste di autorizzazione leggibili",
   description:
-    "La vista Testo mostra la schermata live scorrevole con più spazio per richieste, comandi e opzioni. Aprila anche dal riquadro di autorizzazione. Il Terminale conserva il punto di lettura durante gli aggiornamenti.",
+    "La vista Testo mostra la schermata live scorrevole con più spazio per richieste, comandi e opzioni. Aprila anche dal riquadro di autorizzazione. Il riquadro autorizzazioni ha pulsanti più chiari e il Terminale conserva il punto di lettura durante gli aggiornamenti.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -1102,20 +1102,22 @@ function AuthorizationPendingCard({
   // questa card l'ultimo blocco sembra un turno ancora in corso.
   return (
     <article className="chat-block auth-pending" role="alert">
-      <strong>🔒 {t.authPendingTitle}</strong>
-      <p>{t.authPendingHint}</p>
-      {summary && <pre>{summary}</pre>}
+      <header className="auth-pending-heading">
+        <span className="auth-pending-icon" aria-hidden="true">🔒</span>
+        <div><strong>{t.authPendingTitle}</strong><p>{t.authPendingHint}</p></div>
+      </header>
+      {summary && <div className="auth-pending-preview"><span>{t.requestPreview}</span><pre>{summary}</pre></div>}
       <div className="auth-pending-actions">
-        <button type="button" onClick={onReadScreen}>{t.readRequest}</button>
+        <button type="button" className="auth-read-request" onClick={onReadScreen}>{t.readRequest}</button>
         {!readOnly && (
           <>
-            <button type="button" onClick={() => onAnswer("Enter")} title={t.authApproveTitle}>
+            <button type="button" className="auth-confirm" onClick={() => onAnswer("Enter")} title={t.authApproveTitle}>
               {t.authApprove}
             </button>
-            <button type="button" onClick={() => onAnswer("Escape")}>{t.authReject}</button>
+            <button type="button" className="auth-reject" onClick={() => onAnswer("Escape")}>{t.authReject}</button>
           </>
         )}
-        <button type="button" onClick={onOpenTerminal}>{t.authOpenTerminal}</button>
+        <button type="button" className="auth-open-terminal" onClick={onOpenTerminal}>{t.authOpenTerminal}</button>
       </div>
     </article>
   );

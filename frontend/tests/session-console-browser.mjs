@@ -95,7 +95,7 @@ try {
     if (path === "/api/v1/provider-rate-limits") return json(route, null);
     if (path === "/api/v1/orchestrator-state") return json(route, null);
     if (/^\/api\/v1\/sessions\/\d+\/panes$/.test(path)) return json(route, {
-      panes: [{ id: "1", index: 0, title: "main", active: true, width: 80, height: 24 }],
+      panes: [{ id: "1", window_index: 0, pane_index: 0, command: "codex", title: "main", active: true, width: 80, height: 24 }],
     });
     if (/^\/api\/v1\/sessions\/\d+\/file\/metadata$/.test(path)) {
       metadataPaths.push(url.searchParams.get("path"));
@@ -340,6 +340,10 @@ try {
   // per intero anche con storico attivo e su un telefono da 320px.
   waitingAuthorization = true;
   await page.getByRole("button", { name: "Leggi richiesta completa" }).waitFor({ timeout: 8_000 });
+  await page.getByRole("button", { name: "Espandi output a schermo intero" }).click();
+  await page.locator(".auth-pending").screenshot({ path: "/tmp/mac-approval-card.png" });
+  await page.getByRole("button", { name: "Riduci output", exact: true }).click();
+  assert.ok(await page.locator(".auth-pending").evaluate(n => n.scrollWidth <= n.clientWidth));
   const longRequest = ["Would you like to run the following command?", "Motivo: verifica completa prima della rimozione", "$ python verify.py " + "argomento_".repeat(80), ...Array.from({ length: 70 }, (_, i) => `dettaglio autorizzazione ${i}`), "1. Yes, proceed", "2. No, and tell Codex what to do differently"].join("\n");
   await page.evaluate((content) => window.__consoleSocket.onmessage({ data: JSON.stringify({ type: "snapshot", sequence_id: 2, content }) }), longRequest);
   const keysBeforeReading = commands.length;

@@ -345,12 +345,23 @@ h1 { margin: 3px 0 0; font-size: 2rem; letter-spacing: -.04em; }
 .chat-block.user.collapsed > pre::after, .chat-block.user.collapsed > .chat-markdown::after { background: linear-gradient(to bottom, transparent, #17261c); }
 .chat-block.agent.collapsed > pre::after, .chat-block.agent.collapsed > .chat-markdown::after { background: linear-gradient(to bottom, transparent, #121c16); }
 .chat-block.activity.collapsed > pre::after, .chat-block.activity.collapsed > .chat-markdown::after { background: linear-gradient(to bottom, transparent, #0d130f); }
-.chat-block.auth-pending { border: 2px solid #c8705f; background: #2a1714; color: #ffd6cf; animation: auth-pending-pulse 1.6s ease-in-out infinite; }
-.chat-block.auth-pending > strong { display: block; font-size: 1rem; }
-.chat-block.auth-pending > p { margin: 4px 0 8px; color: #f1b3a8; font-size: .85rem; }
-.chat-block.auth-pending > pre { max-height: 180px; overflow: auto; color: #f4e3df; }
-.auth-pending-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.auth-pending-actions button { border-color: #9b594f; }
+.chat-block.auth-pending { flex-shrink: 0; padding: 16px; border: 1px solid #80643b; border-radius: 16px; background: linear-gradient(145deg, #282419, #191d17); color: #f4ead9; font-family: system-ui, sans-serif; box-shadow: 0 8px 24px #0003; }
+.auth-pending-heading { display: flex; align-items: flex-start; gap: 10px; }
+.auth-pending-heading > div { min-width: 0; }
+.auth-pending-heading strong { display: block; font-size: .92rem; line-height: 1.35; }
+.auth-pending-heading p { margin: 5px 0 0; color: #c8bcaa; font-size: .78rem; line-height: 1.5; }
+.auth-pending-icon { flex: 0 0 32px; display: grid; place-items: center; height: 32px; border: 1px solid #665333; border-radius: 10px; background: #3a301d; font-size: .95rem; }
+.auth-pending-preview { margin-top: 14px; padding: 10px 12px; border: 1px solid #51452e; border-radius: 10px; background: #111610; }
+.auth-pending-preview > span { display: block; margin-bottom: 6px; color: #b9ab94; font-size: .65rem; font-weight: 650; }
+.auth-pending-preview > pre { max-height: 140px; overflow: auto; margin: 0; color: #e6e4db; white-space: pre-wrap; overflow-wrap: anywhere; font: .75rem/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.auth-pending-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.auth-pending-actions button { min-height: 44px; min-width: 0; padding: 10px 12px; border: 1px solid #4c5545; border-radius: 10px; background: #252e23; color: #dfe8dc; font: 600 .75rem/1.35 system-ui, sans-serif; cursor: pointer; }
+.auth-pending-actions button:focus-visible { outline: 2px solid #f0cf70; outline-offset: 3px; }
+.auth-pending-actions button:hover { filter: brightness(1.15); }
+.auth-pending-actions .auth-read-request { flex-basis: 100%; border-color: #a28650; background: #e1c58c; color: #211c11; }
+.auth-pending-actions .auth-confirm { flex: 1 1 130px; border-color: #466c50; background: #203c29; color: #bde8c7; }
+.auth-pending-actions .auth-reject { flex: 1 1 90px; border-color: #765048; background: #34231e; color: #f0b9ac; }
+.auth-pending-actions .auth-open-terminal { flex-basis: 100%; border-color: transparent; background: transparent; color: #bac7b6; }
 @keyframes auth-pending-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(200, 112, 95, .55); } 50% { box-shadow: 0 0 0 6px rgba(200, 112, 95, 0); } }
 @media (prefers-reduced-motion: reduce) { .chat-block.auth-pending { animation: none; } }
 /* Wrap statico: il popover si posiziona rispetto all'header (topbar o
