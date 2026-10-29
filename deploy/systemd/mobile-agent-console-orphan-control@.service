@@ -1,0 +1,23 @@
+[Unit]
+Description=Mobile Agent Console explicit orphan scope stop
+Requires=mobile-agent-console-orphan-control.socket
+After=mobile-agent-console-orphan-control.socket
+
+[Service]
+Type=exec
+EnvironmentFile=%h/.config/mobile-agent-console/environment
+ExecStart=/usr/bin/python3 ${MAC_INSTALL_DIR}/deploy/tmux-orphan-control.py --state-output ${MAC_WORKSPACE_ROOT}/.mobile-agent-console/tmux-orphan-state.json
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# Come l'helper ADR 013, deve raggiungere socket tmux e bus systemd utente.
+# Nessun mount namespace: l'osservabilità esistente resta confinata e separata.
+UMask=0077
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+LockPersonality=yes
+RuntimeMaxSec=20

@@ -383,6 +383,7 @@ class HostObservabilitySnapshotV2(TimestampedSnapshot):
 
 
 class TmuxOrphanItem(StrictModel):
+    control_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     pane_pid: int = Field(ge=1, le=2**31 - 1)
     age_seconds: int = Field(ge=0, le=2**31 - 1)
     tasks: int | None = Field(default=None, ge=0, le=4096)

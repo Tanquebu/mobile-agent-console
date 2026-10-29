@@ -494,3 +494,21 @@ Disponibili solo con `resource_refresh_enabled=true` nel client config
 restituiscono lo snapshot aggiornato con lo stesso schema del rispettivo GET.
 Limite condiviso: 6 richieste/minuto/client (429 e `Retry-After`), collector
 non disponibile 503, timeout 504. Nessun dettaglio host viene propagato.
+
+## `POST /api/v1/host-observability/tmux-orphans/{pane_pid}/terminate`
+
+Solo admin, CSRF richiesto. Opt-in `orphan_control_enabled` e osservabilità Host
+abilitata; altrimenti 404. `pane_pid` è numerico `1..2147483647`. Body:
+
+```json
+{"control_id":"<64 caratteri esadecimali lowercase>","confirmed":true}
+```
+
+`control_id` proviene dalla riga orfano del contratto v3 (campo opzionale,
+assente/null sui collector precedenti). Non è un nome di unit o una capability.
+L'host deve verificare nuovamente identità e condizione di orfano (ADR 019).
+Risposta 200 `{"accepted":true}`: arresto richiesto a systemd, non completato.
+409 se il gruppo è cambiato/non più verificabile come orfano; 503 se il
+controller non è disponibile, 504 se l'esito non è verificabile entro il timeout.
+Il client deve aggiornare Host dopo successo o esito incerto. Limite dedicato
+3/minuto/client con 429 e `Retry-After`. Nessun comando arbitrario è ammesso.

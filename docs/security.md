@@ -362,3 +362,13 @@ ADR 009, separato dai collector già esistenti. Richiede operator/admin, CSRF e
 invoca argv fissi con `shell=False`, timeout e stdout/stderr scartati; la
 risposta contiene solo un esito booleano. Nessun comando, path o parametro di
 soglia è controllabile dal browser. La unit non ha accesso alla rete.
+
+L'arresto degli orfani (ADR 019) è un boundary separato e opt-in. Soltanto gli
+admin, con CSRF e conferma esplicita, possono richiedere l'arresto di uno scope.
+L'identità opaca lega unit e istante di attivazione e impedisce di riusare una
+fotografia per un altro gruppo con lo stesso PID. Il controller risolve unit
+canoniche soltanto sull'host, verifica età/stato/cgroup e protegge tutti i pane
+vivi e il server tmux. Dati assenti o incoerenti bloccano l'azione. Il target di
+`systemctl stop` è risolto server-side; il PID del browser non è mai passato a
+`kill`. Nessun segnale, nome unit o comando è accettato dal client. Esito ed
+endpoint sono auditati dal normale middleware; il body non viene registrato.

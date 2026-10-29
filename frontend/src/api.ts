@@ -260,6 +260,7 @@ export type AppConfig = {
   session_usage_enabled: boolean;
   opencode_history_enabled?: boolean;
   resource_refresh_enabled?: boolean;
+  orphan_control_enabled?: boolean;
   // Drill-down "fase C" (BH-04): flag dedicato e indipendente da
   // claude_history_enabled/session_usage_enabled (GATE-BH-04). `false` per i
   // ruoli non-admin, come host_observability_enabled.
@@ -406,6 +407,7 @@ export type HostObservabilitySnapshotV3 = Omit<HostObservabilitySnapshotV2, "sch
     available: boolean;
     items: Array<{
       pane_pid: number;
+      control_id?: string | null;
       age_seconds: number;
       tasks: number | null;
       memory_bytes: number | null;
@@ -704,6 +706,12 @@ export type CpuLoadState = {
   used_percent: number | null;
   alert: boolean;
 };
+
+export async function terminateTmuxOrphan(panePid: number, controlId: string): Promise<void> {
+  await request(`/api/v1/host-observability/tmux-orphans/${panePid}/terminate`, {
+    method: "POST", body: JSON.stringify({ control_id: controlId, confirmed: true }),
+  });
+}
 
 export async function fetchCpuLoad(): Promise<CpuLoadState | null> {
   return (await request("/api/v1/cpu-load")).json();

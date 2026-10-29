@@ -34,6 +34,7 @@ class TmuxOrphanStateCollectorTest(unittest.TestCase):
         self.assertEqual(result["scanned_scopes"], 2)
         self.assertEqual(result["orphans"], [{
             "pane_pid": 202,
+            "control_id": None,
             "age_seconds": 10,
             "tasks": 3,
             "memory_bytes": 40,

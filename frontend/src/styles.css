@@ -1220,3 +1220,7 @@ textarea:focus { border-color: #70b184; box-shadow: 0 0 0 3px #70b18420; }
 .disk-alert .resource-refresh-error { color: #ffd8a8; }
 @keyframes resource-refresh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .resource-refresh.busy svg { animation: none; } }
+
+.host-orphan-stop { min-height: 44px; align-self: start; margin-top: 10px; padding: 10px 14px; border: 1px solid #9b594f; border-radius: 10px; background: #321c19; color: #ffcfc8; font: 600 .8rem/1.4 system-ui, sans-serif; cursor: pointer; }
+.host-orphan-stop:disabled { opacity: .5; cursor: default; }
+.host-orphan-stop:focus-visible { outline: 2px solid #ffcfc8; outline-offset: 3px; }

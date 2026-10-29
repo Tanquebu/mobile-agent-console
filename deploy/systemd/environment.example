@@ -44,3 +44,7 @@ MAC_DISK_SPACE_MAX_USED_PERCENT=
 MAC_CPU_LOAD_CRITICAL_PERCENT=90
 MAC_CPU_LOAD_RECOVERY_PERCENT=80
 MAC_CPU_LOAD_CRITICAL_SECONDS=60
+
+# Arresto manuale orfani (ADR 019): abilita l'identità opaca nel monitor solo
+# dopo aver deployato il backend aggiornato e il socket orphan-control.
+MAC_ORPHAN_CONTROL_ENABLED=false

@@ -1,0 +1,8 @@
+# Controllo amministrativo opt-in: socket distinto dal monitor read-only.
+services:
+  backend:
+    environment:
+      MAC_ORPHAN_CONTROL_ENABLED: "true"
+      MAC_ORPHAN_CONTROL_SOCKET_FILE: /orphan-control/orphan-control.sock
+    volumes:
+      - ${MAC_HOST_OBSERVABILITY_SOCKET_DIR:?set MAC_HOST_OBSERVABILITY_SOCKET_DIR in .env}:/orphan-control:ro

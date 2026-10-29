@@ -44,3 +44,9 @@ La unit helper omette le direttive che creano un mount namespace, ma conserva
 `NoNewPrivileges`, argv fissi, timeout e output limitato. Il collector esposto
 al backend mantiene integralmente il proprio hardening.
 
+
+## Estensione amministrativa
+
+ADR 019 aggiunge un controller separato per l'arresto manuale con conferma.
+Il monitor resta osservativo; può pubblicare un'identità opaca opzionale per
+legare l'azione allo scope esatto, senza esportare il nome dell'unit.

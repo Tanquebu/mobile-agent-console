@@ -1,0 +1,18 @@
+[Unit]
+Description=Mobile Agent Console orphan scope control socket
+Requires=mobile-agent-console-host-observability-prepare.service
+After=mobile-agent-console-host-observability-prepare.service
+
+[Socket]
+ListenStream=%t/mobile-agent-console/orphan-control.sock
+Accept=yes
+SocketMode=0660
+DirectoryMode=0750
+RemoveOnStop=yes
+Backlog=4
+MaxConnections=1
+TriggerLimitIntervalSec=60
+TriggerLimitBurst=10
+
+[Install]
+WantedBy=sockets.target

@@ -3,7 +3,7 @@ from typing import Literal
 from unicodedata import normalize
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class ConfigView(BaseModel):
@@ -20,6 +20,7 @@ class ConfigView(BaseModel):
     session_timeline_enabled: bool = False
     opencode_history_enabled: bool = False
     resource_refresh_enabled: bool = False
+    orphan_control_enabled: bool = False
     # Enunciazione di fatto per la vista admin ("Audit"): quali funzioni
     # opzionali sono accese ora, mai un confronto con un'attesa. `None` per
     # i ruoli non-admin (nessuna esposizione), mai un dizionario parziale.
@@ -249,6 +250,12 @@ class ScrollInput(BaseModel):
 class ResizePaneInput(BaseModel):
     columns: int = Field(ge=20, le=500)
     rows: int = Field(ge=5, le=300)
+
+
+class TerminateOrphanInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    control_id: str = Field(pattern=r"^[0-9a-f]{64}$")
+    confirmed: bool = Field(default=False, strict=True)
 
 
 class ConfirmedAction(BaseModel):

@@ -213,6 +213,7 @@ class TmuxOrphanRow:
     memory_bytes: int | None
     memory_peak_bytes: int | None
     swap_bytes: int | None
+    control_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1905,9 +1906,12 @@ def read_tmux_orphan_state_file(
         )
     rows: list[TmuxOrphanRow] = []
     for item in rows_value:
-        if not isinstance(item, dict) or set(item) != {
+        if not isinstance(item, dict) or set(item) - {"control_id"} != {
             "pane_pid", "age_seconds", "tasks", "memory_bytes", "memory_peak_bytes", "swap_bytes"
         }:
+            return TmuxOrphanState(available=False, reason="tmux_orphans_unavailable")
+        control_id = item.get("control_id")
+        if control_id is not None and (not isinstance(control_id, str) or not re.fullmatch(r"[0-9a-f]{64}", control_id)):
             return TmuxOrphanState(available=False, reason="tmux_orphans_unavailable")
         values = [item.get(name) for name in ("tasks", "memory_bytes", "memory_peak_bytes", "swap_bytes")]
         if (
@@ -1958,7 +1962,8 @@ def read_tmux_orphans(config: TmuxOrphansConfig) -> dict[str, object]:
         "status": status,
         "reasons": reasons,
         "available": True,
-        "items": [row.__dict__ for row in rows[:MAX_TMUX_ORPHANS]],
+        "items": [{key: value for key, value in row.__dict__.items()
+                   if key != "control_id" or value is not None} for row in rows[:MAX_TMUX_ORPHANS]],
         "scanned_scopes": state.scanned_scopes,
         "truncated": state.truncated or len(rows) > MAX_TMUX_ORPHANS,
         "state_age_seconds": state.age_seconds,

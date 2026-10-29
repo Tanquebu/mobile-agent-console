@@ -8,10 +8,12 @@ contatori di risorse gia' aggregati da systemd.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import subprocess
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -19,10 +21,14 @@ SYSTEMCTL_BINARY = "/usr/bin/systemctl"
 TMUX_BINARY = "/usr/bin/tmux"
 UNIT_PATTERN = re.compile(r"^tmux-spawn-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.scope$")
 DESCRIPTION_PATTERN = re.compile(r"^tmux child pane ([1-9][0-9]{0,9}) launched by process [1-9][0-9]{0,9}$")
-PROPERTIES = "Id,Description,ActiveEnterTimestampMonotonic,MemoryCurrent,MemoryPeak,MemorySwapCurrent,TasksCurrent"
+PROPERTIES = "Id,Description,ActiveEnterTimestampMonotonic,MemoryCurrent,MemoryPeak,MemorySwapCurrent,TasksCurrent,ActiveState"
 MAX_SCOPES = 1000
 MAX_OUTPUT_BYTES = 256 * 1024
 TIMEOUT_SECONDS = 10
+
+
+def scope_fingerprint(unit: str, entered_us: int) -> str:
+    return hashlib.sha256(f"v1\0{unit}\0{entered_us}".encode("ascii")).hexdigest()
 
 
 def run_command(argv: list[str]) -> str | None:
@@ -99,6 +105,9 @@ def collect_state(*, monotonic_seconds: float | None = None) -> dict[str, object
             orphans.append(
                 {
                     "pane_pid": pane_pid,
+                    "control_id": (scope_fingerprint(unit, entered_us)
+                                   if (entered_us and block.get("ActiveState") == "active"
+                                       and os.environ.get("MAC_ORPHAN_CONTROL_ENABLED") == "true") else None),
                     "age_seconds": min(age, 2**31 - 1),
                     "tasks": optional_integer(block.get("TasksCurrent", ""), maximum=4096),
                     "memory_bytes": optional_integer(block.get("MemoryCurrent", "")),
@@ -119,10 +128,16 @@ def collect_state(*, monotonic_seconds: float | None = None) -> dict[str, object
 
 def write_state(output: Path, payload: dict[str, object]) -> None:
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    temporary = output.with_suffix(".part")
-    temporary.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    os.chmod(temporary, 0o600)
-    temporary.replace(output)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent,
+                                         prefix=f".{output.name}.", delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(payload, stream, indent=2)
+        temporary.replace(output)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def main() -> None:

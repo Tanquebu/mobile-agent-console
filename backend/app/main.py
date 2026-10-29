@@ -83,6 +83,7 @@ from .schemas import (
     SnapshotList,
     SnapshotSessionView,
     SnapshotView,
+    TerminateOrphanInput,
     TextInput,
     UploadResultView,
     UserList,
@@ -406,6 +407,8 @@ def create_app(
     orchestrator_state = OrchestratorStateService(settings.orchestrator_state_path)
     disk_space = DiskSpaceService(settings.disk_space_path, settings.disk_space_max_age_seconds)
     cpu_load = CpuLoadService(settings.cpu_load_path, settings.cpu_load_max_age_seconds)
+    orphan_control = UnixSocketJsonClient(settings.orphan_control_socket_file,
+                                          timeout_seconds=15, max_response_bytes=1024)
     resource_refresh = UnixSocketJsonClient(settings.resource_refresh_socket_file,
                                             timeout_seconds=8, max_response_bytes=1024)
     codex_history = ClaudeHistoryService(
@@ -970,6 +973,8 @@ def create_app(
             and (user is None or user.role == "admin"),
             opencode_history_enabled=settings.opencode_history_enabled,
             resource_refresh_enabled=settings.resource_refresh_enabled,
+            orphan_control_enabled=settings.orphan_control_enabled
+            and settings.host_observability_enabled and (user is None or user.role == "admin"),
             optional_features=(
                 _optional_feature_flags(settings)
                 if user is None or user.role == "admin"
@@ -1235,6 +1240,34 @@ def create_app(
     )
     async def get_orchestrator_state() -> OrchestratorState | None:
         return await asyncio.to_thread(orchestrator_state.read)
+
+    @app.post("/api/v1/host-observability/tmux-orphans/{pane_pid}/terminate",
+              response_model=Accepted, dependencies=[Depends(require_admin)])
+    async def terminate_tmux_orphan(pane_pid: str, payload: TerminateOrphanInput,
+                                    request: Request) -> Accepted:
+        if not settings.orphan_control_enabled or not settings.host_observability_enabled:
+            raise HTTPException(404, "Orphan control disabled")
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", pane_pid) or int(pane_pid) > 2**31 - 1:
+            raise HTTPException(400, "Invalid pane PID")
+        if not payload.confirmed:
+            raise HTTPException(400, "Explicit confirmation required")
+        retry_after = rate_limiter.check(f"orphan-control:{client_key(request)}", 3, 60)
+        if retry_after is not None:
+            raise HTTPException(429, "Too many termination requests",
+                                headers={"Retry-After": str(retry_after)})
+        try:
+            result = await orphan_control.fetch({"pane_pid": int(pane_pid),
+                                                 "control_id": payload.control_id,
+                                                 "confirmed": True})
+        except UnixSocketJsonTimeout as exc:
+            raise HTTPException(504, "Orphan termination outcome unknown; refresh Host") from exc
+        except UnixSocketJsonError as exc:
+            raise HTTPException(503, "Orphan controller unavailable") from exc
+        if result == {"status": "conflict"}:
+            raise HTTPException(409, "Scope identity changed or no longer safely orphaned; refresh Host")
+        if result != {"status": "requested"}:
+            raise HTTPException(503, "Orphan controller unavailable")
+        return Accepted()
 
     async def refresh_host_resource(resource: str, request: Request) -> None:
         if not settings.resource_refresh_enabled:

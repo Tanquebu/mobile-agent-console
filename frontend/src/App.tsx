@@ -48,6 +48,7 @@ import {
   fetchCpuLoad,
   refreshCpuLoad,
   refreshDiskSpace,
+  terminateTmuxOrphan,
   CpuLoadState,
   fetchOrchestratorState,
   fetchProviderRateLimits,
@@ -165,9 +166,9 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Avviso CPU e refresh delle risorse",
+  title: "Terminazione degli scope tmux orfani",
   description:
-    "In alto compare un avviso solo quando la CPU resta sotto carico critico. Gli avvisi CPU e disco hanno un pulsante per richiedere una nuova misura all’host.",
+    "Dalla vista Host gli amministratori possono terminare uno scope tmux orfano dopo conferma. L’host ricontrolla identità del gruppo e pane attivi prima di fermarne i processi.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -6241,6 +6242,13 @@ function BudgetView({
 }
 
 function HostView({ onBack }: { onBack: () => void }) {
+  const [orphanControlEnabled, setOrphanControlEnabled] = useState(false);
+  const [stoppingOrphan, setStoppingOrphan] = useState<number | null>(null);
+  const [orphanActionMessage, setOrphanActionMessage] = useState("");
+  const [requestedOrphans, setRequestedOrphans] = useState<Set<string>>(new Set());
+  const orphanActionPending = useRef(false);
+  const t = translations[readLanguage()];
+
   const [snapshot, setSnapshot] = useState<HostObservabilitySnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -6278,6 +6286,9 @@ function HostView({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     mounted.current = true;
+    fetchConfig().then(config => {
+      if (mounted.current) setOrphanControlEnabled(config.orphan_control_enabled === true);
+    }).catch(() => {});
     void refresh();
     return () => {
       mounted.current = false;
@@ -6291,6 +6302,28 @@ function HostView({ onBack }: { onBack: () => void }) {
     });
     return () => window.cancelAnimationFrame(frame);
   }, []);
+
+  async function stopOrphan(panePid: number, controlId: string, tasks: number | null) {
+    if (orphanActionPending.current) return;
+    if (!window.confirm(t.orphanConfirm.replace("{pid}", String(panePid)).replace("{count}", String(tasks ?? "—")))) return;
+    orphanActionPending.current = true;
+    setStoppingOrphan(panePid);
+    setOrphanActionMessage("");
+    try {
+      await terminateTmuxOrphan(panePid, controlId);
+      if (!mounted.current) return;
+      setRequestedOrphans(values => new Set([...values, controlId]));
+      setOrphanActionMessage(t.orphanStopRequested);
+      await refresh();
+    } catch (value) {
+      if (!mounted.current) return;
+      setOrphanActionMessage(value instanceof ApiError && value.status === 409
+        ? t.orphanChanged : t.orphanStopFailed);
+    } finally {
+      orphanActionPending.current = false;
+      if (mounted.current) setStoppingOrphan(null);
+    }
+  }
 
   const displayedListeners = snapshot ? (
     snapshot.schema_version !== 1
@@ -6570,12 +6603,22 @@ function HostView({ onBack }: { onBack: () => void }) {
                         Attivo da {formatAge(orphan.age_seconds)} · {orphan.tasks ?? "—"} processi
                         {orphan.memory_peak_bytes === null ? "" : ` · picco ${formatSize(orphan.memory_peak_bytes)}`}
                       </small>
+                      {orphanControlEnabled && (
+                        <button type="button" className="host-orphan-stop"
+                          disabled={!orphan.control_id || loading || !!error || stoppingOrphan !== null || requestedOrphans.has(orphan.control_id)}
+                          onClick={() => { if (orphan.control_id) void stopOrphan(orphan.pane_pid, orphan.control_id, orphan.tasks); }}>
+                          {stoppingOrphan === orphan.pane_pid ? t.orphanStopping
+                            : orphan.control_id && requestedOrphans.has(orphan.control_id) ? t.orphanRequested : t.orphanStop}
+                        </button>
+                      )}
                     </article>
                   ))}
                 </div>
               )}
+              {orphanActionMessage && <p className="host-note" role="status">{orphanActionMessage}</p>}
               <p className="host-note">
-                {snapshot.tmux_orphans.scanned_scopes} scope tmux confrontati con i pane attivi; il monitor segnala soltanto e non termina processi.
+                {snapshot.tmux_orphans.scanned_scopes} scope tmux confrontati con i pane attivi.
+                {orphanControlEnabled ? ` ${t.orphanControlHint}` : " Il monitor segnala soltanto e non termina processi."}
               </p>
             </HostCard>
           )}
