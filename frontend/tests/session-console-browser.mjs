@@ -32,6 +32,7 @@ try {
       onmessage = null;
       onclose = null;
       constructor() {
+        window.__consoleSocket = this;
         window.setTimeout(() => {
           this.readyState = PreviewTestWebSocket.OPEN;
           this.onopen?.({});
@@ -57,6 +58,8 @@ try {
     window.WebSocket = PreviewTestWebSocket;
   });
   const commands = [];
+  const resizes = [];
+  let waitingAuthorization = false;
   let attachmentSequence = 0;
   let forceSessionExpired = false;
   let codexHistoryEnabled = false;
@@ -87,7 +90,7 @@ try {
     if (path === "/api/v1/sessions") return json(route, { sessions });
     if (path === "/api/v1/agent-statuses") {
       if (forceSessionExpired) return json(route, { detail: "Sessione scaduta" }, 401);
-      return json(route, { statuses: [] });
+      return json(route, { statuses: waitingAuthorization ? [{ session_id: "1", provider: "codex", state: "waiting_authorization", summary: "riepilogo abbreviato", detail: "Attende", permission_state: "standard", permission_detail: "Standard" }] : [] });
     }
     if (path === "/api/v1/provider-rate-limits") return json(route, null);
     if (path === "/api/v1/orchestrator-state") return json(route, null);
@@ -125,6 +128,11 @@ try {
     }
     if (/\/attachments\/[^/]+\/preview$/.test(path)) {
       return route.fulfill({ status: 200, contentType: "audio/ogg", body: opusAudio });
+    }
+    if (/\/scroll$/.test(path)) return route.fulfill({ status: 202, body: "" });
+    if (/\/resize$/.test(path)) {
+      resizes.push(request.postDataJSON());
+      return route.fulfill({ status: 202, body: "" });
     }
     if (/^\/api\/v1\/sessions\/\d+\/(input|keys)$/.test(path) && request.method() === "POST") {
       commands.push({ path, body: request.postDataJSON() });
@@ -226,7 +234,7 @@ try {
   assert.equal(await page.getByRole("button", { name: "Clear", exact: true }).count(), 0, "Strumenti & Azioni deve partire nascosto");
   await page.locator(".special-section-toggle").click();
   await page.getByRole("button", { name: "Clear", exact: true }).click();
-  await page.waitForTimeout(200);
+  await page.getByRole("button", { name: "Clear", exact: true }).waitFor();
   assert.deepEqual(commands.slice(-2), [
     { path: "/api/v1/sessions/1/input", body: { text: "/clear", attachment_ids: [], pane_id: "1" } },
     { path: "/api/v1/sessions/1/keys", body: { key: "Enter", confirmed: false, pane_id: "1" } },
@@ -328,9 +336,44 @@ try {
   await page.locator(".history-notice", { hasText: "Cronologia parziale" }).waitFor();
   await page.getByRole("button", { name: "Cronologia", exact: true }).click();
   await page.getByText("Messaggio storico Codex numero 39", { exact: true }).waitFor();
+  // Il dialogo live non fa parte della cronologia: deve restare leggibile
+  // per intero anche con storico attivo e su un telefono da 320px.
+  waitingAuthorization = true;
+  await page.getByRole("button", { name: "Leggi richiesta completa" }).waitFor({ timeout: 8_000 });
+  const longRequest = ["Would you like to run the following command?", "Motivo: verifica completa prima della rimozione", "$ python verify.py " + "argomento_".repeat(80), ...Array.from({ length: 70 }, (_, i) => `dettaglio autorizzazione ${i}`), "1. Yes, proceed", "2. No, and tell Codex what to do differently"].join("\n");
+  await page.evaluate((content) => window.__consoleSocket.onmessage({ data: JSON.stringify({ type: "snapshot", sequence_id: 2, content }) }), longRequest);
+  const keysBeforeReading = commands.length;
+  await page.getByRole("button", { name: "Leggi richiesta completa" }).click();
+  const screen = page.locator(".screen-text");
+  await screen.waitFor();
+  assert.equal(await screen.locator("pre").textContent(), longRequest);
+  await page.waitForFunction(() => document.querySelector(".screen-text").scrollHeight > document.querySelector(".screen-text").clientHeight);
+  await page.waitForTimeout(900);
+  assert.ok(resizes.some((resize) => resize.columns === 120 && resize.rows === 100));
+  await screen.evaluate((node) => { node.scrollTop = 150; node.dispatchEvent(new Event("scroll")); });
+  await page.waitForTimeout(100);
+  const oldTop = await screen.evaluate((node) => node.scrollTop);
+  await page.evaluate((content) => window.__consoleSocket.onmessage({ data: JSON.stringify({ type: "snapshot", sequence_id: 3, content: content + "\nnuovo dettaglio" }) }), longRequest);
+  await page.waitForTimeout(100);
+  assert.equal(await screen.evaluate((node) => node.scrollTop), oldTop);
+  assert.equal(await screen.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
+  assert.equal(commands.length, keysBeforeReading, "leggere non deve inviare tasti o autorizzazioni");
+  await page.getByRole("button", { name: "Terminale", exact: true }).click();
+  await page.locator(".xterm-screen").waitFor();
+  const terminalContent = Array.from({ length: 150 }, (_, i) => `riga terminale ${i}`).join("\n");
+  await page.evaluate((content) => window.__consoleSocket.onmessage({ data: JSON.stringify({ type: "snapshot", sequence_id: 4, content }) }), terminalContent);
+  await page.locator(".xterm-screen").hover();
+  await page.waitForTimeout(300);
+  await page.mouse.wheel(0, -160);
+  await page.getByRole("button", { name: /Segui output/ }).waitFor();
+  await page.evaluate((content) => window.__consoleSocket.onmessage({ data: JSON.stringify({ type: "snapshot", sequence_id: 5, content: content + "\nriga nuova" }) }), terminalContent);
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByRole("button", { name: /Segui output/ }).isVisible(), true, "il ridisegno non deve riattivare il follow");
+  await page.getByRole("button", { name: "Testo", exact: true }).click();
+  await screen.waitFor();
   await context.close();
 } finally {
   await browser.close();
 }
 
-console.log("Session console browser checks passed (block preview, Unicode, drafts, Clear, attachment overflow, Codex history and recovery, Opus upload and playback)");
+console.log("Session console browser checks passed (block preview, Unicode, drafts, Clear, attachment overflow, Codex history and recovery, full approval text, paused scroll, Opus upload and playback)");

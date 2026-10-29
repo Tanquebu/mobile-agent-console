@@ -197,10 +197,22 @@ protocollo: stesso modello snapshot/delta, stessa semantica di riconnessione.
 La vista Terminale renderizza lo snapshot con xterm.js in sola visualizzazione
 (`disableStdin`): a ogni aggiornamento il buffer viene azzerato e riscritto da
 zero, coerente con "riconnessione/aggiornamento = stato autorevole", non un
-byte-stream incrementale. Questo significa che lo scroll dell'utente nel
-buffer xterm viene "azzerato" a ogni nuovo contenuto esattamente come nella
-vecchia vista testuale (stesso limite noto, non introdotto da xterm.js — vedi
-`docs/backlog.md`). Il modello di input non cambia: il testo libero passa
+byte-stream incrementale. Il ridisegno conserva la riga del viewport quando l'utente sta leggendo
+lo storico; gli eventi di scroll generati dal reset non attivano il caricamento
+di altre righe. Il load-more continua a ripristinare la posizione rispetto alle
+righe aggiunte.
+
+La vista Testo mostra lo snapshot live senza parser dei blocchi e senza ANSI,
+con testo a capo e scroll nativo. È accessibile anche dalle card di autorizzazione
+in Blocchi/Cronologia: i transcript nativi non contengono il dialogo della TUI
+e il riepilogo dello stato è abbreviato. In Testo il pane viene ridimensionato
+a 120 colonne e 100 righe, così il CLI ha più spazio per disegnare il dialogo
+rispetto al viewport mobile. Tornando a Blocchi o Terminale si applicano le
+rispettive dimensioni. È sempre una cattura del terminale: parti che il CLI
+omette anche a queste dimensioni non vengono ricostruite. La lettura non invia
+tasti né approva richieste.
+
+Il modello di input non cambia: il testo libero passa
 sempre da `load-buffer`/`paste-buffer`, mai da input diretto verso il widget.
 
 Il `paste-buffer` va invocato con **`-r`**, e la ragione è di sicurezza, non

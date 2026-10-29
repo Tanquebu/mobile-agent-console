@@ -387,6 +387,12 @@ una finestra libera.
 
 ## Drift dello scroll in pausa e storico delle app a schermo alternato
 
+Aggiornamento 29/10/2026: il ridisegno xterm conserva la riga del viewport
+quando la lettura è in pausa. La vista Testo offre inoltre la cattura live in
+un pane più ampio e scorrevole, accessibile dalle card di autorizzazione.
+Resta il limite descritto sotto: se la finestra catturata perde righe vecchie,
+conservare la posizione numerica non conserva necessariamente lo stesso testo.
+
 **Stato:** parzialmente risolta. La cronologia Claude è disponibile tramite
 adapter opzionale validato; il limite resta per altre TUI fullscreen e il
 drift dello scroll live è differito. Il terminal mode xterm.js (vista

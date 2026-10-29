@@ -161,9 +161,9 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Modifica Markdown negli artefatti",
+  title: "Richieste di autorizzazione leggibili",
   description:
-    "Puoi modificare i file Markdown anche dalla cartella artefatti, comprese le sottocartelle. Dopo il salvataggio l’anteprima si aggiorna automaticamente.",
+    "La vista Testo mostra la schermata live scorrevole con più spazio per richieste, comandi e opzioni. Aprila anche dal riquadro di autorizzazione. Il Terminale conserva il punto di lettura durante gli aggiornamenti.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -1088,11 +1088,13 @@ function AuthorizationPendingCard({
   readOnly,
   onAnswer,
   onOpenTerminal,
+  onReadScreen,
 }: {
   summary: string | null;
   readOnly: boolean;
   onAnswer: (key: "Enter" | "Escape") => void;
   onOpenTerminal: () => void;
+  onReadScreen: () => void;
 }) {
   const t = translations[readLanguage()];
   // Le viste Blocchi/Cronologia di Codex e Claude mostrano la cronologia
@@ -1104,6 +1106,7 @@ function AuthorizationPendingCard({
       <p>{t.authPendingHint}</p>
       {summary && <pre>{summary}</pre>}
       <div className="auth-pending-actions">
+        <button type="button" onClick={onReadScreen}>{t.readRequest}</button>
         {!readOnly && (
           <>
             <button type="button" onClick={() => onAnswer("Enter")} title={t.authApproveTitle}>
@@ -7654,7 +7657,7 @@ function Console({
   const [history, setHistory] = useState<ClaudeHistory | null>(null);
   const [historyError, setHistoryError] = useState("");
   const [copiedAgentBlock, setCopiedAgentBlock] = useState("");
-  const [outputMode, setOutputMode] = useState<"terminal" | "blocks" | "history">(
+  const [outputMode, setOutputMode] = useState<"terminal" | "blocks" | "history" | "text">(
     agenticView ? readDefaultAgentView() : "terminal",
   );
   const outputRef = useRef<HTMLPreElement | HTMLDivElement>(null);
@@ -7719,6 +7722,7 @@ function Console({
   const fitAddonRef = useRef<FitAddon | null>(null);
   const terminalContainerRef = useRef<HTMLDivElement | null>(null);
   const previousFitRef = useRef("");
+  const redrawingTerminalRef = useRef(false);
   const [showSwitcher, setShowSwitcher] = useState(false);
   const [switcherSessions, setSwitcherSessions] = useState<Session[]>([]);
   // Il contatore autorizzazioni chiede l'elenco sessioni (per i nomi) solo
@@ -7970,15 +7974,16 @@ function Console({
   }, [session.id, paneId, outputMode === "terminal", terminalLines]);
 
   useEffect(() => {
-    if (outputMode !== "blocks") return;
+    if (outputMode !== "blocks" && outputMode !== "text") return;
     const output = outputRef.current;
     if (!output || !paneId || typeof ResizeObserver === "undefined") return;
     let timer: number | undefined;
-    const pane = panes.find((item) => item.id === paneId);
-    let previous = pane ? `${pane.width}x${pane.height}` : "";
+    let previous = "";
     const observer = new ResizeObserver(([entry]) => {
-      const columns = Math.max(MIN_PANE_COLUMNS, Math.min(500, Math.floor(entry.contentRect.width / 8)));
-      const rows = Math.max(5, Math.min(300, Math.floor(entry.contentRect.height / 20)));
+      const columns = outputMode === "text" ? 120 : Math.max(MIN_PANE_COLUMNS, Math.min(500, Math.floor(entry.contentRect.width / 8)));
+      // La TUI può omettere parti del dialogo in un pane basso. In Testo
+      // catturiamo una schermata ampia e lasciamo lo scroll al browser.
+      const rows = outputMode === "text" ? 100 : Math.max(5, Math.min(300, Math.floor(entry.contentRect.height / 20)));
       const dimensions = `${columns}x${rows}`;
       if (dimensions === previous) return;
       previous = dimensions;
@@ -8057,6 +8062,8 @@ function Console({
         /* WebGL non disponibile: resta il renderer DOM di default */
       }
 
+      previousFitRef.current = "";
+      redrawingTerminalRef.current = false;
       let resizeTimer: number | undefined;
       const applyFit = () => {
         fitAddon.fit();
@@ -8081,6 +8088,7 @@ function Console({
       observer?.observe(container);
 
       const scrollDisposable = terminal.onScroll(() => {
+        if (redrawingTerminalRef.current) return;
         const buffer = terminal.buffer.active;
         setFollowingOutput(buffer.viewportY >= buffer.baseY);
         // In cima al buffer caricato: richiedi altre righe più vecchie
@@ -8120,10 +8128,19 @@ function Console({
     if (outputMode !== "terminal" || !terminalRef.current) return;
     const terminal = terminalRef.current;
     const pendingOldLength = pendingHistoryRestoreRef.current;
+    const buffer = terminal.buffer.active;
+    const viewportY = buffer.viewportY;
+    const wasFollowing = buffer.viewportY >= buffer.baseY;
+    redrawingTerminalRef.current = true;
     terminal.reset();
     // write() è asincrono: il buffer è affidabile solo dentro la callback.
     terminal.write(content, () => {
-      if (pendingOldLength === null) return;
+      if (terminalRef.current !== terminal) return;
+      redrawingTerminalRef.current = false;
+      if (pendingOldLength === null) {
+        if (!wasFollowing) terminal.scrollToLine(Math.min(viewportY, terminal.buffer.active.baseY));
+        return;
+      }
       const delta = terminal.buffer.active.length - pendingOldLength;
       if (delta > 0) terminal.scrollToLine(delta);
       else setHistoryExhausted(true);
@@ -8638,6 +8655,13 @@ function Console({
                 >
                   {translations[readLanguage()].terminal}
                 </button>
+                <button
+                  type="button"
+                  aria-pressed={outputMode === "text"}
+                  onClick={() => { setFollowingOutput(false); setOutputMode("text"); }}
+                >
+                  {translations[readLanguage()].screenText}
+                </button>
                 {(claude || codex) && historyEnabled && (
                   <button
                     type="button"
@@ -8672,7 +8696,12 @@ function Console({
             La sessione tmux è stata chiusa. Torna alla dashboard.
           </div>
         )}
-        {outputMode === "history" && (claude || codex) ? (
+        {outputMode === "text" ? (
+          <div ref={(element) => { outputRef.current = element; }} className="output screen-text" onScroll={updateScrollMode}>
+            <p className="history-notice">{translations[readLanguage()].screenTextHint}</p>
+            <pre>{content.replace(ANSI_SEQUENCE, "").replace(/\r/g, "").trimEnd()}</pre>
+          </div>
+        ) : outputMode === "history" && (claude || codex) ? (
           <div
             ref={(element) => { outputRef.current = element; }}
             className="output chat-blocks history-blocks"
@@ -8718,6 +8747,7 @@ function Console({
                 readOnly={identity.role === "viewer"}
                 onAnswer={(key) => void answerAuthorization(key)}
                 onOpenTerminal={() => setOutputMode("terminal")}
+                onReadScreen={() => { setFollowingOutput(false); setOutputMode("text"); }}
               />
             )}
           </div>
@@ -8794,6 +8824,7 @@ function Console({
                 readOnly={identity.role === "viewer"}
                 onAnswer={(key) => void answerAuthorization(key)}
                 onOpenTerminal={() => setOutputMode("terminal")}
+                onReadScreen={() => { setFollowingOutput(false); setOutputMode("text"); }}
               />
             )}
           </div>
