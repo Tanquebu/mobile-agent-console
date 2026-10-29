@@ -471,3 +471,26 @@ dopo la verifica del contenuto. `GET /api/v1/sessions/{id}/attachments/{attachme
 serve anche gli allegati audio con autenticazione, isolamento per sessione,
 `X-Content-Type-Options: nosniff` e supporto HTTP Range (`206`). Per le immagini
 continua a restituire la miniatura JPEG.
+
+## `GET /api/v1/cpu-load`
+
+Cookie richiesto, come il disco. Snapshot aggregato del collector host (ADR
+018), oppure `null` se assente, invalido o oltre 120 secondi:
+
+```json
+{"schema_version":1,"collected_at":"2026-10-29T21:40:00Z","available":true,
+ "cpu_count":4,"used_percent":95.0,"alert":true}
+```
+
+`alert` è deciso dal collector con continuità temporale e isteresi. Primo
+campione o intervallo non valido: `available=false`, `used_percent=null`,
+`alert=false`. Il numero di CPU può essere `null` se la lettura è fallita.
+
+## `POST /api/v1/{cpu-load|disk-space}/refresh`
+
+Due route fisse, senza body. Richiedono operator/admin e `X-CSRF-Token`.
+Disponibili solo con `resource_refresh_enabled=true` nel client config
+(overlay `compose.resource-alerts.yaml`), altrimenti 404. Rimisurano sull'host e
+restituiscono lo snapshot aggiornato con lo stesso schema del rispettivo GET.
+Limite condiviso: 6 richieste/minuto/client (429 e `Retry-After`), collector
+non disponibile 503, timeout 504. Nessun dettaglio host viene propagato.

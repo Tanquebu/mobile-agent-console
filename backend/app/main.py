@@ -102,6 +102,7 @@ from .services.attachment_service import AttachmentError, AttachmentService
 from .services.audit_service import AuditService
 from .services.backup_service import BackupError, BackupService
 from .services.claude_history_service import ClaudeHistoryService
+from .services.cpu_load_service import CpuLoadService, CpuLoadState
 from .services.dictation_client import AUDIO_TYPES, MAX_AUDIO_BYTES, DictationClient, DictationError
 from .services.disk_space_service import DiskSpaceService, DiskSpaceState
 from .services.favorite_service import FavoriteService
@@ -151,6 +152,11 @@ from .services.tmux_service import (
     TmuxGateway,
     TmuxService,
     TmuxSession,
+)
+from .services.unix_socket_json_client import (
+    UnixSocketJsonClient,
+    UnixSocketJsonError,
+    UnixSocketJsonTimeout,
 )
 from .services.user_service import UserService
 
@@ -399,6 +405,9 @@ def create_app(
     )
     orchestrator_state = OrchestratorStateService(settings.orchestrator_state_path)
     disk_space = DiskSpaceService(settings.disk_space_path, settings.disk_space_max_age_seconds)
+    cpu_load = CpuLoadService(settings.cpu_load_path, settings.cpu_load_max_age_seconds)
+    resource_refresh = UnixSocketJsonClient(settings.resource_refresh_socket_file,
+                                            timeout_seconds=8, max_response_bytes=1024)
     codex_history = ClaudeHistoryService(
         settings.codex_history_path, settings.codex_history_max_age_seconds, "codex"
     )
@@ -960,6 +969,7 @@ def create_app(
             session_timeline_enabled=settings.session_timeline_enabled
             and (user is None or user.role == "admin"),
             opencode_history_enabled=settings.opencode_history_enabled,
+            resource_refresh_enabled=settings.resource_refresh_enabled,
             optional_features=(
                 _optional_feature_flags(settings)
                 if user is None or user.role == "admin"
@@ -1225,6 +1235,48 @@ def create_app(
     )
     async def get_orchestrator_state() -> OrchestratorState | None:
         return await asyncio.to_thread(orchestrator_state.read)
+
+    async def refresh_host_resource(resource: str, request: Request) -> None:
+        if not settings.resource_refresh_enabled:
+            raise HTTPException(404, "Resource refresh disabled")
+        retry_after = rate_limiter.check(f"resource-refresh:{client_key(request)}", 6, 60)
+        if retry_after is not None:
+            raise HTTPException(429, "Too many refresh requests",
+                                headers={"Retry-After": str(retry_after)})
+        try:
+            result = await resource_refresh.fetch({"resource": resource})
+            if set(result) != {"ok"} or result["ok"] is not True:
+                raise HTTPException(503, "Resource collector unavailable")
+        except UnixSocketJsonTimeout as exc:
+            raise HTTPException(504, "Resource collector timed out") from exc
+        except UnixSocketJsonError as exc:
+            raise HTTPException(503, "Resource collector unavailable") from exc
+
+    @app.post("/api/v1/cpu-load/refresh", response_model=CpuLoadState,
+              dependencies=[Depends(require_operator)])
+    async def refresh_cpu_load(request: Request) -> CpuLoadState:
+        await refresh_host_resource("cpu", request)
+        state = await asyncio.to_thread(cpu_load.read)
+        if state is None or not state.available:
+            raise HTTPException(503, "CPU measurement unavailable")
+        return state
+
+    @app.post("/api/v1/disk-space/refresh", response_model=DiskSpaceState,
+              dependencies=[Depends(require_operator)])
+    async def refresh_disk_space(request: Request) -> DiskSpaceState:
+        await refresh_host_resource("disk", request)
+        state = await asyncio.to_thread(disk_space.read)
+        if state is None or state.stale:
+            raise HTTPException(503, "Disk measurement unavailable")
+        return state
+
+    @app.get(
+        "/api/v1/cpu-load",
+        response_model=CpuLoadState | None,
+        dependencies=[Depends(require_active_session)],
+    )
+    async def get_cpu_load() -> CpuLoadState | None:
+        return await asyncio.to_thread(cpu_load.read)
 
     @app.get(
         "/api/v1/disk-space",

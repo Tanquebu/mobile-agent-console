@@ -259,6 +259,7 @@ export type AppConfig = {
   rate_limit_fresh_enabled: boolean;
   session_usage_enabled: boolean;
   opencode_history_enabled?: boolean;
+  resource_refresh_enabled?: boolean;
   // Drill-down "fase C" (BH-04): flag dedicato e indipendente da
   // claude_history_enabled/session_usage_enabled (GATE-BH-04). `false` per i
   // ruoli non-admin, come host_observability_enabled.
@@ -694,6 +695,27 @@ export type DiskSpaceState = {
   filesystems: DiskSpaceFilesystem[];
   stale: boolean;
 };
+
+export type CpuLoadState = {
+  schema_version: 1;
+  collected_at: string;
+  available: boolean;
+  cpu_count: number | null;
+  used_percent: number | null;
+  alert: boolean;
+};
+
+export async function fetchCpuLoad(): Promise<CpuLoadState | null> {
+  return (await request("/api/v1/cpu-load")).json();
+}
+
+export async function refreshCpuLoad(): Promise<CpuLoadState> {
+  return (await request("/api/v1/cpu-load/refresh", { method: "POST" })).json();
+}
+
+export async function refreshDiskSpace(): Promise<DiskSpaceState> {
+  return (await request("/api/v1/disk-space/refresh", { method: "POST" })).json();
+}
 
 export async function fetchDiskSpace(): Promise<DiskSpaceState | null> {
   const response = await request("/api/v1/disk-space");

@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import re
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -89,10 +90,16 @@ def collect(
 
 def write_atomic(output: Path, payload: dict[str, object]) -> None:
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    temporary = output.with_suffix(".part")
-    temporary.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    os.chmod(temporary, 0o600)
-    temporary.replace(output)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent,
+                                         prefix=f".{output.name}.", delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(payload, stream, indent=2)
+        temporary.replace(output)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def main() -> None:

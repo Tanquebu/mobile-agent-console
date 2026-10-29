@@ -19,6 +19,7 @@ class ConfigView(BaseModel):
     session_usage_enabled: bool = False
     session_timeline_enabled: bool = False
     opencode_history_enabled: bool = False
+    resource_refresh_enabled: bool = False
     # Enunciazione di fatto per la vista admin ("Audit"): quali funzioni
     # opzionali sono accese ora, mai un confronto con un'attesa. `None` per
     # i ruoli non-admin (nessuna esposizione), mai un dizionario parziale.

@@ -1,0 +1,16 @@
+[Unit]
+Description=Collect Mobile Agent Console host CPU saturation
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/mobile-agent-console/environment
+ExecStart=/usr/bin/python3 ${MAC_INSTALL_DIR}/deploy/cpu-load-collector.py --output ${MAC_WORKSPACE_ROOT}/.mobile-agent-console/cpu-load.json
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX
+TimeoutStartSec=10

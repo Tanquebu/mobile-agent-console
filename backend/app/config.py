@@ -125,6 +125,10 @@ class Settings(BaseSettings):
     # Scritto dal timer orario mobile-agent-console-disk-space (ADR 016).
     disk_space_path: str = "/workspace/.mobile-agent-console/disk-space.json"
     disk_space_max_age_seconds: int = Field(default=10800, ge=300, le=86400)
+    resource_refresh_enabled: bool = False
+    resource_refresh_socket_file: str = "/resource-refresh/resource-refresh.sock"
+    cpu_load_path: str = "/workspace/.mobile-agent-console/cpu-load.json"
+    cpu_load_max_age_seconds: int = Field(default=120, ge=60, le=600)
     dictation_enabled: bool = False
     dictation_socket_file: str = "/dictation/whisper.sock"
 

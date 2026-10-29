@@ -352,3 +352,13 @@ Il protocollo Unix ammette al massimo 128 frame limitati; timeout globale e
 lock rimangono attivi durante lo stream. La chiusura del generatore HTTP
 chiude il socket, cancella il subprocess e libera il lock. Nessun identificatore
 di job o endpoint di polling espone trascrizioni tra utenti.
+
+Il collector CPU (ADR 018) legge soltanto `/proc/stat`: nessun PID, cmdline,
+working directory o dato di sessione. Cursore e snapshot sono `0600`; soltanto
+percentuale, numero di CPU logiche, timestamp e stato critico attraversano il
+boundary. Il refresh CPU/disco è opt-in e passa da un socket Unix con le ACL di
+ADR 009, separato dai collector già esistenti. Richiede operator/admin, CSRF e
+6 richieste/minuto per client. Il bridge accetta esclusivamente `cpu` o `disk`,
+invoca argv fissi con `shell=False`, timeout e stdout/stderr scartati; la
+risposta contiene solo un esito booleano. Nessun comando, path o parametro di
+soglia è controllabile dal browser. La unit non ha accesso alla rete.

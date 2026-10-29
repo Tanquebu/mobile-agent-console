@@ -45,6 +45,10 @@ import {
   fetchFileMetadata,
   fetchHostObservability,
   fetchDiskSpace,
+  fetchCpuLoad,
+  refreshCpuLoad,
+  refreshDiskSpace,
+  CpuLoadState,
   fetchOrchestratorState,
   fetchProviderRateLimits,
   fetchPushPublicKey,
@@ -161,9 +165,9 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Richieste di autorizzazione leggibili",
+  title: "Avviso CPU e refresh delle risorse",
   description:
-    "La vista Testo mostra la schermata live scorrevole con più spazio per richieste, comandi e opzioni. Aprila anche dal riquadro di autorizzazione. Il riquadro autorizzazioni ha pulsanti più chiari e il Terminale conserva il punto di lettura durante gli aggiornamenti.",
+    "In alto compare un avviso solo quando la CPU resta sotto carico critico. Gli avvisi CPU e disco hanno un pulsante per richiedere una nuova misura all’host.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -3558,24 +3562,95 @@ function sessionIconAccent(cmd: string): "" | "claude" | "agy" | "opencode" | "c
 // fa comparire l'alert poco dopo il giro del timer senza ricaricare la PWA.
 const DISK_SPACE_POLL_MS = 5 * 60_000;
 
-function useDiskSpace(active: boolean): DiskSpaceState | null {
-  const [state, setState] = useState<DiskSpaceState | null>(null);
+function useResourceState<T>(active: boolean, fetcher: () => Promise<T | null>,
+  refresher: () => Promise<T>, intervalMs: number, clearOnError = false) {
+  const [state, setState] = useState<T | null>(null);
+  const sequence = useRef(0);
+  const alive = useRef(false);
+  const manual = useRef(false);
   useEffect(() => {
     if (!active) return;
-    let alive = true;
-    const refresh = () => {
-      fetchDiskSpace()
-        .then((value) => { if (alive) setState(value); })
-        .catch(() => { /* il timer disk-space è opzionale */ });
+    alive.current = true;
+    const poll = () => {
+      if (manual.current) return;
+      const id = ++sequence.current;
+      fetcher().then(value => {
+        if (alive.current && id === sequence.current) setState(value);
+      }).catch(() => {
+        if (clearOnError && alive.current && id === sequence.current) setState(null);
+      });
     };
-    refresh();
-    const interval = window.setInterval(refresh, DISK_SPACE_POLL_MS);
-    return () => {
-      alive = false;
-      window.clearInterval(interval);
-    };
-  }, [active]);
-  return state;
+    poll();
+    const interval = window.setInterval(poll, intervalMs);
+    return () => { alive.current = false; sequence.current++; window.clearInterval(interval); };
+  }, [active, fetcher, intervalMs, clearOnError]);
+  const refresh = async () => {
+    if (manual.current) return;
+    manual.current = true;
+    const id = ++sequence.current;
+    try {
+      const value = await refresher();
+      if (alive.current && id === sequence.current) setState(value);
+    } finally { manual.current = false; }
+  };
+  return { state, refresh };
+}
+
+function useDiskSpace(active: boolean) {
+  return useResourceState(active, fetchDiskSpace, refreshDiskSpace, DISK_SPACE_POLL_MS);
+}
+
+function useCpuLoad(active: boolean) {
+  return useResourceState(active, fetchCpuLoad, refreshCpuLoad, 30_000, true);
+}
+
+function ResourceRefreshButton({ resource, onRefresh, readOnly }: {
+  resource: "cpu" | "disk"; onRefresh: () => Promise<void>; readOnly: boolean;
+}) {
+  const [enabled, setEnabled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const pending = useRef(false);
+  const mounted = useRef(false);
+  const t = translations[readLanguage()];
+  useEffect(() => {
+    mounted.current = true;
+    if (!readOnly) fetchConfig().then(value => {
+      if (mounted.current) setEnabled(value.resource_refresh_enabled === true);
+    }).catch(() => {});
+    return () => { mounted.current = false; };
+  }, [readOnly]);
+  if (readOnly || !enabled) return null;
+  const label = resource === "cpu" ? t.refreshCpu : t.refreshDisk;
+  return <>
+    <button type="button" className={`resource-refresh ${busy ? "busy" : ""}`}
+      aria-label={busy ? t.refreshingResource : label} title={label} disabled={busy}
+      aria-busy={busy} onClick={async () => {
+        if (pending.current) return;
+        pending.current = true; setBusy(true); setError(false);
+        try { await onRefresh(); }
+        catch { if (mounted.current) setError(true); }
+        finally { pending.current = false; if (mounted.current) setBusy(false); }
+      }}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <path d="M20 7v5h-5M4 17v-5h5" /><path d="M6.1 6.3A8 8 0 0 1 20 12M4 12a8 8 0 0 0 13.9 5.7" />
+      </svg>
+    </button>
+    {error && <small className="resource-refresh-error" role="status">{t.refreshResourceError}</small>}
+  </>;
+}
+
+function CpuLoadAlert({ state, onRefresh, readOnly, compact = false }: {
+  state: CpuLoadState | null; onRefresh: () => Promise<void>; readOnly: boolean; compact?: boolean;
+}) {
+  if (!state?.available || !state.alert || state.used_percent === null) return null;
+  const t = translations[readLanguage()];
+  return <div className={`disk-alert cpu-alert ${compact ? "compact" : ""}`} role="alert"
+    title={`${t.resourceMeasuredAt} ${formatDate(state.collected_at)}`}>
+    <strong>{t.cpuCritical}</strong>
+    <span>{Math.round(state.used_percent)}% {t.cpuUsed} · {state.cpu_count} CPU</span>
+    <ResourceRefreshButton resource="cpu" onRefresh={onRefresh} readOnly={readOnly} />
+  </div>;
 }
 
 function diskSpaceItemText(item: DiskSpaceState["filesystems"][number]): string {
@@ -3670,7 +3745,9 @@ function PendingAuthorizations({
   );
 }
 
-function DiskSpaceAlert({ state, compact = false }: { state: DiskSpaceState | null; compact?: boolean }) {
+function DiskSpaceAlert({ state, compact = false, onRefresh, readOnly }: {
+  state: DiskSpaceState | null; compact?: boolean; onRefresh: () => Promise<void>; readOnly: boolean;
+}) {
   if (!state) return null;
   const alerting = state.filesystems.filter((item) => item.alert);
   if (alerting.length === 0 && !state.stale) return null;
@@ -3683,12 +3760,14 @@ function DiskSpaceAlert({ state, compact = false }: { state: DiskSpaceState | nu
     return (
       <div className={`disk-alert stale ${compact ? "compact" : ""}`} role="status" title={title}>
         Spazio disco non verificato dall'ultimo controllo orario ({formatDate(state.collected_at)})
+        <ResourceRefreshButton resource="disk" onRefresh={onRefresh} readOnly={readOnly} />
       </div>
     );
   }
   return (
     <div className={`disk-alert ${compact ? "compact" : ""}`} role="alert" title={title}>
       <strong>Spazio disco in esaurimento</strong>
+      <ResourceRefreshButton resource="disk" onRefresh={onRefresh} readOnly={readOnly} />
       {alerting.map((item) => <span key={item.label}>{diskSpaceItemText(item)}</span>)}
       {state.stale && !compact && <small>Dato non aggiornato: {formatDate(state.collected_at)}</small>}
     </div>
@@ -6619,6 +6698,7 @@ function SessionList({
   const [providerLimits, setProviderLimits] = useState<ProviderRateLimits | null>(null);
   const [orchestratorState, setOrchestratorState] = useState<OrchestratorState | null>(null);
   const diskSpace = useDiskSpace(!showHost && !showBudget);
+  const cpuLoad = useCpuLoad(!showHost && !showBudget);
   const [orchestratorExpanded, setOrchestratorExpanded] = useState<boolean>(readOrchestratorExpanded());
 
   function toggleOrchestratorExpanded() {
@@ -7110,7 +7190,8 @@ function SessionList({
           </div>
         </div>
       </header>
-      <DiskSpaceAlert state={diskSpace} compact={compactDashboard} />
+      <DiskSpaceAlert state={diskSpace.state} onRefresh={diskSpace.refresh} readOnly={identity.role === "viewer"} compact={compactDashboard} />
+      <CpuLoadAlert state={cpuLoad.state} onRefresh={cpuLoad.refresh} readOnly={identity.role === "viewer"} compact={compactDashboard} />
       {creating && <form className="create-form" onSubmit={async (event) => {
         event.preventDefault();
         const normalizedName = name.trim().normalize("NFC");
@@ -7591,6 +7672,7 @@ function Console({
   useEffect(() => { contentRef.current = content; }, [content]);
   const [connection, setConnection] = useState<Connection>("connecting");
   const diskSpace = useDiskSpace(true);
+  const cpuLoad = useCpuLoad(true);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [dictationBusy, setDictationBusy] = useState(false);
@@ -8518,7 +8600,8 @@ function Console({
         >
           ☰
         </button>
-        <DiskSpaceAlert state={diskSpace} compact />
+        <DiskSpaceAlert state={diskSpace.state} onRefresh={diskSpace.refresh} readOnly={identity.role === "viewer"} compact />
+        <CpuLoadAlert state={cpuLoad.state} onRefresh={cpuLoad.refresh} readOnly={identity.role === "viewer"} compact />
       </header>
       {isYoloSession(session) && (
         <div className="yolo-strip" role="status">

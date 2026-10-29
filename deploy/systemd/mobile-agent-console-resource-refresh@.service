@@ -1,0 +1,26 @@
+[Unit]
+Description=Refresh Mobile Agent Console CPU or disk measurement
+Requires=mobile-agent-console-resource-refresh.socket
+After=mobile-agent-console-resource-refresh.socket
+
+[Service]
+Type=exec
+EnvironmentFile=%h/.config/mobile-agent-console/environment
+ExecStart=/usr/bin/python3 ${MAC_INSTALL_DIR}/deploy/resource-refresh.py --workspace ${MAC_WORKSPACE_ROOT}
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+UMask=0077
+LockPersonality=yes
+RuntimeMaxSec=10

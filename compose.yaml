@@ -59,6 +59,8 @@ services:
       MAC_CLAUDE_HISTORY_PATH: /workspace/.mobile-agent-console/claude-history.json
       MAC_CODEX_HISTORY_ENABLED: ${MAC_CODEX_HISTORY_ENABLED:-false}
       MAC_CODEX_HISTORY_PATH: /workspace/.mobile-agent-console/codex-history.json
+      MAC_CPU_LOAD_PATH: /workspace/.mobile-agent-console/cpu-load.json
+      MAC_CPU_LOAD_MAX_AGE_SECONDS: ${MAC_CPU_LOAD_MAX_AGE_SECONDS:-120}
       MAC_DATABASE_PATH: /workspace/.mobile-agent-console/app.db
       MAC_DATABASE_AUTH_ENABLED: "true"
       MAC_BOOTSTRAP_USERNAME: ${MAC_BOOTSTRAP_USERNAME:-admin}

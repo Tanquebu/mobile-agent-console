@@ -434,3 +434,11 @@ senza rete, raggiunto dal backend tramite socket Unix su volume dedicato.
 L'audio effimero viene convertito in testo e aggiunto alla bozza frontend;
 non attraversa i provider agentici né modifica le sessioni. Vedere
 [dettatura](dictation.md) per installazione, limiti e protocollo pubblico.
+
+L'avviso CPU segue ADR 018: un timer host campiona ogni 30 secondi i soli
+contatori CPU aggregati, pubblicando percentuale e saturazione prolungata in un
+JSON privato validato dal backend. La UI mostra il banner soltanto in fase
+critica. CPU e disco possono essere rimisurati tramite un socket Unix dedicato
+opt-in: le POST richiedono ruolo operator/admin, CSRF e rate limit. Il bridge
+esegue solo collector fissati server-side, senza shell o comandi client; non
+amplia i mount del backend a `/proc` o Docker.

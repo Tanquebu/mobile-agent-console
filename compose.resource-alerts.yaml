@@ -1,0 +1,9 @@
+# Refresh CPU/disco opt-in. Il timer CPU non richiede questo overlay.
+# Richiede la directory runtime e le ACL di ADR 009 già predisposte.
+services:
+  backend:
+    environment:
+      MAC_RESOURCE_REFRESH_ENABLED: "true"
+      MAC_RESOURCE_REFRESH_SOCKET_FILE: /resource-refresh/resource-refresh.sock
+    volumes:
+      - ${MAC_HOST_OBSERVABILITY_SOCKET_DIR:?set MAC_HOST_OBSERVABILITY_SOCKET_DIR in .env}:/resource-refresh:ro
