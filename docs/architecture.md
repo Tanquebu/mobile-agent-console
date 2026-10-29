@@ -208,7 +208,11 @@ in Blocchi/Cronologia: i transcript nativi non contengono il dialogo della TUI
 e il riepilogo dello stato è abbreviato. In Testo il pane viene ridimensionato
 a 120 colonne e 100 righe, così il CLI ha più spazio per disegnare il dialogo
 rispetto al viewport mobile. Tornando a Blocchi o Terminale si applicano le
-rispettive dimensioni. È sempre una cattura del terminale: parti che il CLI
+rispettive dimensioni. Il gateway ridimensiona anche la finestra tmux quando
+contiene un unico pane: `resize-pane` da solo non ne può aumentare la dimensione.
+Nelle finestre divise resta il solo `resize-pane`, per preservare gli altri pane;
+in quel caso lo spazio ottenibile dipende dal layout esistente.
+È sempre una cattura del terminale: parti che il CLI
 omette anche a queste dimensioni non vengono ricostruite. La lettura non invia
 tasti né approva richieste.
 

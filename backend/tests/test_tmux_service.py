@@ -150,6 +150,23 @@ def test_list_and_resize_panes(monkeypatch) -> None:
     asyncio.run(service.resize_pane("7", "12", 100, 30))
     resize_call = recorder.calls[-1]
     assert resize_call[-7:] == ("resize-pane", "-t", "%12", "-x", "100", "-y", "30")
+    assert recorder.calls[-2][-7:] == ("resize-window", "-t", "$7:1", "-x", "100", "-y", "30")
+
+
+def test_resize_split_window_preserves_other_panes(monkeypatch) -> None:
+    output = (
+        b"%12\t1\t0\t1\tpython\tworker\t80\t24\n"
+        b"%13\t1\t1\t0\tbash\tshell\t80\t24\n"
+    )
+    recorder = Recorder(monkeypatch, stdout=output)
+    service = TmuxService("test")
+    asyncio.run(service.resize_pane("7", "12", 100, 30))
+    assert not any("resize-window" in call for call in recorder.calls)
+    assert recorder.calls[-1][-7:] == ("resize-pane", "-t", "%12", "-x", "100", "-y", "30")
+    recorder.calls.clear()
+    with pytest.raises(SessionNotFound):
+        asyncio.run(service.resize_pane("7", "99", 100, 30))
+    assert not any("resize-window" in call or "resize-pane" in call for call in recorder.calls)
 
 
 def test_split_pane_uses_constant_login_shell(monkeypatch) -> None:

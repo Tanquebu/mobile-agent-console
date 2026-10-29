@@ -459,6 +459,16 @@ class TmuxService:
 
     async def resize_pane(self, session_id: str, pane_id: str, columns: int, rows: int) -> None:
         target = await self._pane_target(session_id, pane_id)
+        panes = await self.list_panes(session_id)
+        pane = next((item for item in panes if item.id == pane_id), None)
+        if pane is None:
+            raise SessionNotFound("Pane not found in session")
+        # resize-pane non allarga una finestra con un solo pane: la TUI
+        # resterebbe limitata alle vecchie dimensioni anche dopo HTTP 202.
+        # Per finestre divise preserviamo il layout degli altri pane.
+        if sum(item.window_index == pane.window_index for item in panes) == 1:
+            window_target = f"{self.validate_target(session_id)}:{pane.window_index}"
+            await self._run("resize-window", "-t", window_target, "-x", str(columns), "-y", str(rows))
         await self._run("resize-pane", "-t", target, "-x", str(columns), "-y", str(rows))
 
     async def kill_pane(self, session_id: str, pane_id: str) -> None:
