@@ -340,6 +340,8 @@ try {
   // per intero anche con storico attivo e su un telefono da 320px.
   waitingAuthorization = true;
   await page.getByRole("button", { name: "Leggi richiesta completa" }).waitFor({ timeout: 8_000 });
+  if (await specialActions.isVisible()) await page.getByRole("button", { name: "Funzioni", exact: true }).click();
+  assert.equal(await page.locator(".follow-output").count(), 0, "il follow non deve coprire i pulsanti di autorizzazione");
   await page.getByRole("button", { name: "Espandi output a schermo intero" }).click();
   await page.locator(".auth-pending").screenshot({ path: "/tmp/mac-approval-card.png" });
   await page.getByRole("button", { name: "Riduci output", exact: true }).click();

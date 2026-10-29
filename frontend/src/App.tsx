@@ -8839,7 +8839,7 @@ function Console({
         {outputMode === "terminal" && loadingMoreHistory && (
           <div className="history-loading" role="status">{translations[readLanguage()].loadingHistory}</div>
         )}
-        {!followingOutput && (
+        {!followingOutput && !(ownStatus?.state === "waiting_authorization" && (outputMode === "blocks" || outputMode === "history")) && (
           <button className="follow-output" type="button" onClick={resumeFollowingOutput}>
             ↓ {translations[readLanguage()].followOutput}
           </button>
