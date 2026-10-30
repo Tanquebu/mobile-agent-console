@@ -190,13 +190,14 @@ test("i servizi supervisionati distinguono fermo, sparito e non accertato", () =
   assert.match(note, /Raccolta dei servizi supervisionati non configurata/);
 });
 
-test("v3 mostra gli scope tmux orfani senza offrire azioni distruttive", () => {
+test("v3 distingue monitoraggio e controllo opzionale degli scope orfani", () => {
   assert.match(api, /tmux_orphans: HostComponent & \{/);
   assert.match(api, /pane_pid: number;[\s\S]*memory_peak_bytes: number \| null;/);
   assert.match(hostView, /title="Scope tmux orfani"/);
   assert.match(hostView, /snapshot\.schema_version === 3/);
-  assert.match(hostView, /il monitor segnala soltanto e non termina processi/);
-  assert.doesNotMatch(hostView, /kill|terminaOrfano|deleteOrphan/i);
+  assert.match(hostView, /il monitor segnala soltanto e non termina processi/i);
+  assert.match(hostView, /orphanControlEnabled &&/);
+  assert.match(hostView, /if \(!window\.confirm/);
 });
 
 test("le tessere mostrano la misura leggibile, non tutti i valori grezzi", () => {
