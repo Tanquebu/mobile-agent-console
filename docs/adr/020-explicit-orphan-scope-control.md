@@ -1,4 +1,4 @@
-# ADR 019 — Arresto esplicito degli scope tmux orfani
+# ADR 020 — Arresto esplicito degli scope tmux orfani
 
 ## Stato
 

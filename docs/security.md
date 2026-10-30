@@ -363,7 +363,7 @@ invoca argv fissi con `shell=False`, timeout e stdout/stderr scartati; la
 risposta contiene solo un esito booleano. Nessun comando, path o parametro di
 soglia è controllabile dal browser. La unit non ha accesso alla rete.
 
-L'arresto degli orfani (ADR 019) è un boundary separato e opt-in. Soltanto gli
+L'arresto degli orfani (ADR 020) è un boundary separato e opt-in. Soltanto gli
 admin, con CSRF e conferma esplicita, possono richiedere l'arresto di uno scope.
 L'identità opaca lega unit e istante di attivazione e impedisce di riusare una
 fotografia per un altro gruppo con lo stesso PID. Il controller risolve unit

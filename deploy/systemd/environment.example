@@ -45,7 +45,7 @@ MAC_CPU_LOAD_CRITICAL_PERCENT=90
 MAC_CPU_LOAD_RECOVERY_PERCENT=80
 MAC_CPU_LOAD_CRITICAL_SECONDS=60
 
-# Arresto manuale orfani (ADR 019): abilita l'identità opaca nel monitor solo
+# Arresto manuale orfani (ADR 020): abilita l'identità opaca nel monitor solo
 # dopo aver deployato il backend aggiornato e il socket orphan-control.
 MAC_ORPHAN_CONTROL_ENABLED=false
 # Inventario spazio opt-in: configurazione privata con root progetti e rapporti applicativi.

@@ -167,8 +167,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Spazio e archiviazione",
-  description: "Il menu amministratore raccoglie spazio del server, peso dei progetti e stato dei cicli di archiviazione. Le azioni sui materiali restano nelle rispettive applicazioni.",
+  title: "Controlli Host e scope orfani",
+  description: "Dalla vista Host puoi richiedere l’arresto degli scope tmux orfani, con conferma e nuova verifica dei pane attivi. Il menu amministratore raccoglie anche spazio e archiviazione del server.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {

@@ -506,7 +506,7 @@ abilitata; altrimenti 404. `pane_pid` è numerico `1..2147483647`. Body:
 
 `control_id` proviene dalla riga orfano del contratto v3 (campo opzionale,
 assente/null sui collector precedenti). Non è un nome di unit o una capability.
-L'host deve verificare nuovamente identità e condizione di orfano (ADR 019).
+L'host deve verificare nuovamente identità e condizione di orfano (ADR 020).
 Risposta 200 `{"accepted":true}`: arresto richiesto a systemd, non completato.
 409 se il gruppo è cambiato/non più verificabile come orfano; 503 se il
 controller non è disponibile, 504 se l'esito non è verificabile entro il timeout.

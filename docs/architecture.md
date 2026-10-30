@@ -443,7 +443,7 @@ opt-in: le POST richiedono ruolo operator/admin, CSRF e rate limit. Il bridge
 esegue solo collector fissati server-side, senza shell o comandi client; non
 amplia i mount del backend a `/proc` o Docker.
 
-ADR 019 aggiunge un'azione amministrativa distinta dal monitor degli orfani:
+ADR 020 aggiunge un'azione amministrativa distinta dal monitor degli orfani:
 un'identità opaca opzionale nel contratto v3 lega lo scope osservato alla sua
 attivazione. Il socket di controllo rivalida live tmux/systemd prima di un
 arresto di gruppo esplicito; il backend rimane senza accesso al bus systemd o
