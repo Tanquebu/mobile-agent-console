@@ -1,3 +1,4 @@
+import { StorageInventoryPanel } from "./StorageInventoryPanel";
 import { Dictation } from "./Dictation";
 import { FormEvent, ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
@@ -166,9 +167,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Terminazione degli scope tmux orfani",
-  description:
-    "Dalla vista Host gli amministratori possono terminare uno scope tmux orfano dopo conferma. L’host ricontrolla identità del gruppo e pane attivi prima di fermarne i processi.",
+  title: "Spazio e archiviazione",
+  description: "Il menu amministratore raccoglie spazio del server, peso dei progetti e stato dei cicli di archiviazione. Le azioni sui materiali restano nelle rispettive applicazioni.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -6698,6 +6698,7 @@ function SessionList({
     window.addEventListener(OPEN_DIRECTORY_EVENT, openDirectory);
     return () => window.removeEventListener(OPEN_DIRECTORY_EVENT, openDirectory);
   }, [sessions, onOpen]);
+  const [showStorage, setShowStorage] = useState(false);
   const [showHost, setShowHost] = useState(false);
   const [restoreHostFocus, setRestoreHostFocus] = useState(false);
   const [hostObservabilityEnabled, setHostObservabilityEnabled] = useState(false);
@@ -7026,6 +7027,10 @@ function SessionList({
     }
   }
 
+  if (showStorage && identity.role === "admin") {
+    return <StorageInventoryPanel onBack={() => setShowStorage(false)} />;
+  }
+
   if (showHost && identity.role === "admin" && hostObservabilityEnabled) {
     return <HostView onBack={() => {
       setRestoreHostFocus(true);
@@ -7215,6 +7220,13 @@ function SessionList({
                   >
                     <span className="action-icon" aria-hidden="true">⇩</span>
                     <span className="action-label">{t.backups}</span>
+                  </button>
+                )}
+                {identity.role === "admin" && (
+                  <button type="button" role="menuitem" className="snapshot-button"
+                    onClick={() => { setShowDashboardActions(false); setShowStorage(true); }}>
+                    <span className="action-icon" aria-hidden="true">▤</span>
+                    <span className="action-label">Spazio e archiviazione</span>
                   </button>
                 )}
                 {identity.role === "admin" && hostObservabilityEnabled && (

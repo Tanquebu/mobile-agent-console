@@ -1,0 +1,14 @@
+[Unit]
+Description=Collect host storage inventory and application retention status
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/mobile-agent-console/environment
+ExecStart=/usr/bin/python3 ${MAC_INSTALL_DIR}/deploy/storage-inventory-collector.py --config ${MAC_STORAGE_INVENTORY_CONFIG_FILE} --output ${MAC_WORKSPACE_ROOT}/.mobile-agent-console/storage-inventory.json
+UMask=0077
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=15min

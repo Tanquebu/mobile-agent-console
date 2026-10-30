@@ -372,3 +372,4 @@ vivi e il server tmux. Dati assenti o incoerenti bloccano l'azione. Il target di
 `systemctl stop` è risolto server-side; il PID del browser non è mai passato a
 `kill`. Nessun segnale, nome unit o comando è accettato dal client. Esito ed
 endpoint sono auditati dal normale middleware; il body non viene registrato.
+L’inventario spazio (ADR 019) non espone comandi né percorsi selezionabili. Il collector legge processi e directory solo sull’host, esportando nomi progetto e contatori minimizzati. Il backend riceve uno snapshot limitato a 1 MiB, validato con schema chiuso e riservato agli amministratori. Nessun mount aggiuntivo dei progetti o accesso ai database applicativi; assenza di evidenze di attività non equivale ad autorizzazione a cancellare.

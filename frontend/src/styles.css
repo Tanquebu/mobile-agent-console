@@ -1224,3 +1224,10 @@ textarea:focus { border-color: #70b184; box-shadow: 0 0 0 3px #70b18420; }
 .host-orphan-stop { min-height: 44px; align-self: start; margin-top: 10px; padding: 10px 14px; border: 1px solid #9b594f; border-radius: 10px; background: #321c19; color: #ffcfc8; font: 600 .8rem/1.4 system-ui, sans-serif; cursor: pointer; }
 .host-orphan-stop:disabled { opacity: .5; cursor: default; }
 .host-orphan-stop:focus-visible { outline: 2px solid #ffcfc8; outline-offset: 3px; }
+.storage-inventory { overflow-wrap: anywhere; }
+.storage-inventory .topbar { flex-wrap: wrap; gap: 1rem; }
+.storage-section { margin-block: 1.5rem; padding: 1rem; border: 1px solid var(--border, #444); border-radius: 1rem; }
+.storage-item { padding-block: .75rem; border-bottom: 1px solid var(--border, #444); }
+.storage-item:last-child { border-bottom: 0; }
+.storage-item h3 { margin: 0; }
+.storage-item p { margin-block: .4rem; }

@@ -48,3 +48,5 @@ MAC_CPU_LOAD_CRITICAL_SECONDS=60
 # Arresto manuale orfani (ADR 019): abilita l'identità opaca nel monitor solo
 # dopo aver deployato il backend aggiornato e il socket orphan-control.
 MAC_ORPHAN_CONTROL_ENABLED=false
+# Inventario spazio opt-in: configurazione privata con root progetti e rapporti applicativi.
+MAC_STORAGE_INVENTORY_CONFIG_FILE=/home/example/.config/mobile-agent-console/storage-inventory.json

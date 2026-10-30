@@ -449,3 +449,6 @@ attivazione. Il socket di controllo rivalida live tmux/systemd prima di un
 arresto di gruppo esplicito; il backend rimane senza accesso al bus systemd o
 `/proc`. Il monitor non esegue pulizia automatica. La UI richiede conferma e
 mostra “arresto richiesto” fino alla verifica della fotografia successiva.
+## Inventario spazio e conservazione
+
+La vista amministrativa Spazio e archiviazione segue [ADR 019](adr/019-storage-inventory.md): collector host e snapshot sanitizzato, backend in sola lettura, regole e recupero dei materiali nelle applicazioni proprietarie.

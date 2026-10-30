@@ -106,6 +106,7 @@ from .services.claude_history_service import ClaudeHistoryService
 from .services.cpu_load_service import CpuLoadService, CpuLoadState
 from .services.dictation_client import AUDIO_TYPES, MAX_AUDIO_BYTES, DictationClient, DictationError
 from .services.disk_space_service import DiskSpaceService, DiskSpaceState
+from .services.storage_inventory_service import StorageInventoryService, StorageInventoryState
 from .services.favorite_service import FavoriteService
 from .services.host_observability_contract import HostObservabilitySnapshot
 from .services.host_observability_service import (
@@ -1310,6 +1311,17 @@ def create_app(
     )
     async def get_cpu_load() -> CpuLoadState | None:
         return await asyncio.to_thread(cpu_load.read)
+
+    @app.get(
+        "/api/v1/storage-inventory",
+        response_model=StorageInventoryState | None,
+        dependencies=[Depends(require_admin_session)],
+    )
+    async def get_storage_inventory() -> StorageInventoryState | None:
+        service = StorageInventoryService(
+            Path(settings.disk_space_path).with_name("storage-inventory.json")
+        )
+        return await asyncio.to_thread(service.read)
 
     @app.get(
         "/api/v1/disk-space",

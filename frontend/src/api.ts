@@ -1317,3 +1317,18 @@ export async function transcribeAudio(
     reader.releaseLock();
   }
 }
+
+export interface StorageInventory {
+  schema_version: 1;
+  collected_at: string;
+  total_bytes: number;
+  free_bytes: number;
+  free_change_bytes: number | null;
+  stale: boolean;
+  projects: { name: string; bytes: number; dependency_bytes: number; activity: "active_evidence" | "needs_review"; last_commit: string | null }[];
+  jobs: { label: string; state: "ok" | "running" | "error" | "unknown"; collected_at: string | null; eligible_bytes: number; removed_bytes: number; error_count: number; url: string | null }[];
+}
+
+export async function fetchStorageInventory(): Promise<StorageInventory | null> {
+  return (await request("/api/v1/storage-inventory")).json();
+}

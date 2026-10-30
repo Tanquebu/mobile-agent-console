@@ -512,3 +512,6 @@ Risposta 200 `{"accepted":true}`: arresto richiesto a systemd, non completato.
 controller non è disponibile, 504 se l'esito non è verificabile entro il timeout.
 Il client deve aggiornare Host dopo successo o esito incerto. Limite dedicato
 3/minuto/client con 429 e `Retry-After`. Nessun comando arbitrario è ammesso.
+### GET /api/v1/storage-inventory
+
+Sola lettura, admin-only. Restituisce uno snapshot v1 con collected_at, total_bytes, free_bytes, free_change_bytes opzionale, projects (nome, byte, byte dipendenze, evidenza attività, ultimo commit), jobs (etichetta, timestamp, stato, contatori e link opzionale) e stale calcolato dal backend. Restituisce null se il collector non ha prodotto dati validi. Nessun parametro path o azione di pulizia.
