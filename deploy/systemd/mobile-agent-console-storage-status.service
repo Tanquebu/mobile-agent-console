@@ -1,0 +1,13 @@
+[Unit]
+Description=Refresh application retention status without scanning projects
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/mobile-agent-console/environment
+ExecStart=/usr/bin/python3 ${MAC_INSTALL_DIR}/deploy/storage-inventory-collector.py --config ${MAC_STORAGE_INVENTORY_CONFIG_FILE} --output ${MAC_WORKSPACE_ROOT}/.mobile-agent-console/storage-inventory.json --status-only
+UMask=0077
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+Nice=15
+TimeoutStartSec=5min

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -122,6 +123,13 @@ def publish(config: dict) -> dict:
               'projects':[{'name':p['project'][:128], 'bytes':p['bytes'],
                  'dependency_bytes':p['dependency_bytes'], 'activity':p['classification'],
                  'last_commit':p['last_commit']} for p in audit['projects'][:500]],'jobs':[]}
+    snapshot['jobs']=collect_jobs(config)
+    return snapshot
+
+
+
+def collect_jobs(config: dict) -> list:
+    snapshot={'jobs':[]}
     for job in config.get('jobs',[])[:32]:
         item={'label':job['label'][:128],'state':'unknown','collected_at':None,
               'eligible_bytes':0,'removed_bytes':0,'error_count':0,'url':job.get('url')}
@@ -160,32 +168,48 @@ def publish(config: dict) -> dict:
             except (OSError,spawn.SubprocessError):
                 pass
         snapshot['jobs'].append(item)
-    return snapshot
+    return snapshot['jobs']
+
+
+def update_status(config: dict, snapshot: dict) -> dict:
+    result=dict(snapshot)
+    result['jobs']=collect_jobs(config)
+    return result
 
 
 def main() -> None:
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--status-only',action='store_true',help='Aggiorna solo gli esiti, senza scandire i progetti')
     args=parser.parse_args()
     if args.config.is_symlink() or args.config.stat().st_mode & 0o077:
         raise ValueError('La configurazione deve essere privata (0600)')
     config=json.loads(args.config.read_text())
-    snapshot=publish(config)
-    if args.output.exists():
-        try:
-            previous=json.loads(args.output.read_text())
-            snapshot['free_change_bytes']=snapshot['free_bytes']-previous['free_bytes']
-        except (ValueError,KeyError,OSError):
-            pass
     args.output.parent.mkdir(parents=True,exist_ok=True)
-    import tempfile
-    with tempfile.NamedTemporaryFile(mode='w',dir=args.output.parent,delete=False) as handle:
-        os.chmod(handle.name,0o600)
-        json.dump(snapshot,handle,ensure_ascii=False,indent=2)
-        handle.write('\n');temp=Path(handle.name)
-    temp.replace(args.output)
-    print('Inventario spazio pubblicato:',len(snapshot['projects']),'progetti')
+    with args.output.with_suffix('.lock').open('a') as lock:
+        os.chmod(lock.name,0o600)
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        if args.status_only:
+            previous=json.loads(args.output.read_text())
+            if previous.get('schema_version')!=1 or not isinstance(previous.get('projects'),list):
+                raise ValueError('Inventario base non valido')
+            snapshot=update_status(config,previous)
+        else:
+            snapshot=publish(config)
+            if args.output.exists():
+                try:
+                    previous=json.loads(args.output.read_text())
+                    snapshot['free_change_bytes']=snapshot['free_bytes']-previous['free_bytes']
+                except (ValueError,KeyError,OSError):
+                    pass
+        import tempfile
+        with tempfile.NamedTemporaryFile(mode='w',dir=args.output.parent,delete=False) as handle:
+            os.chmod(handle.name,0o600)
+            json.dump(snapshot,handle,ensure_ascii=False,indent=2)
+            handle.write('\n');temp=Path(handle.name)
+        temp.replace(args.output)
+    print('Stati aggiornati' if args.status_only else 'Inventario spazio pubblicato: '+str(len(snapshot['projects']))+' progetti')
 
 
 if __name__=='__main__':

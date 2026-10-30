@@ -1,0 +1,9 @@
+[Unit]
+Description=Minute updates for application retention status
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+
+[Install]
+WantedBy=timers.target

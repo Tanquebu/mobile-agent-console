@@ -51,3 +51,8 @@ non validi o più vecchi di 48 ore. Le applicazioni non devono importare MAC.
 Installare le user unit storage-inventory e abilitare il timer. Nessun volume
 host aggiuntivo, nessun accesso a `/proc` o database applicativi dal backend.
 Se il collector manca, il pannello mostra esplicitamente dato non disponibile.
+
+
+## Aggiornamento degli esiti
+
+L’inventario dei progetti rimane giornaliero. Una seconda user unit storage-status legge ogni minuto soltanto i rapporti e gli esiti systemd configurati, senza scandire progetti o dipendenze. Aggiorna jobs nello stesso snapshot, preservando collected_at dell’inventario e i timestamp dei singoli esiti. Un lock comune serializza i due collector; scrittura atomica e mode 0600 restano invariati. Rileggi inventario continua a leggere la fotografia, senza eseguire comandi dall’API.

@@ -168,7 +168,7 @@ const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
   title: "Controlli Host e scope orfani",
-  description: "Dalla vista Host puoi richiedere l’arresto degli scope tmux orfani, con conferma e nuova verifica dei pane attivi. Il menu amministratore raccoglie anche spazio e archiviazione del server.",
+  description: "Dalla vista Host puoi richiedere l’arresto degli scope tmux orfani, con conferma e nuova verifica dei pane attivi. Il menu amministratore raccoglie anche spazio e archiviazione del server. Gli esiti delle archiviazioni sono aggiornati ogni minuto.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
