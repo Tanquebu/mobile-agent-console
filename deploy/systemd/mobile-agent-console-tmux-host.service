@@ -9,11 +9,12 @@ Documentation=https://github.com/Tanquebu/mobile-agent-console
 
 [Service]
 Type=oneshot
-# PERF-COLL-01: nessuna riga di journal a ogni giro (Starting/Finished/
-# Consumed sono info); restano i fallimenti del manager e lo stderr dello
-# script, alzato a warning.
-LogLevelMax=notice
-SyslogLevel=warning
+# PERF-COLL-01: a ogni giro (2 min) il manager avvisa a warning del server
+# tmux rimasto nel cgroup (atteso con KillMode=process, sotto) e tmux scrive
+# "duplicate session" su stderr (atteso: la sessione esiste gia'). Soglia a
+# err: si perdono solo i warning di un eventuale fallimento di ExecStartPre;
+# quelli di ExecStart erano gia' ignorati dal prefisso "-".
+LogLevelMax=err
 # Volutamente senza RemainAfterExit: il timer omonimo riesegue questa unit
 # per ricreare la sessione se sparisce a host acceso, e un'unit "active
 # (exited)" non verrebbe riavviata dal trigger.

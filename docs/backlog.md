@@ -8085,7 +8085,10 @@ fuori quelle orarie/giornaliere (~50 righe/giorno). Primi 4 minuti dopo il
 cambio: zero righe dei collector, tutti gli output aggiornati. Resta
 `tmux-host` (non è un collector, è la keepalive del server tmux): il warning
 `Found left-over process … (tmux: server)` è intrinseco a `KillMode=process`
-e vale ~1.440 righe/giorno da solo; da decidere a parte se zittirlo.
+e vale ~1.440 righe/giorno da solo, più ~720 di `duplicate session` (stderr di
+tmux alzato a warning). Deciso il 03/11/2026: `LogLevelMax=err` su
+`tmux-host` (si perdono solo i warning di un fallimento di `ExecStartPre`;
+quelli di `ExecStart` erano già ignorati dal prefisso `-`).
 
 **Fase 1 — demone (03/11/2026).** Implementata secondo
 [ADR 021](adr/021-collector-daemon.md): `deploy/collector-daemon.py`, unit
@@ -8134,7 +8137,7 @@ confrontabile).
    riportato a 24 h; obiettivo ≤ 3.940 s.
 2. Righe di journal dei collector nelle ultime 24 h: `journalctl --user
    --since "-24 hours" -q -o cat | grep -c` sulle unit `mobile-agent-console-*`
-   (escluse `tmux-host`, contata a parte) e sul demone; obiettivo < 1.000.
+   e sul demone; obiettivo < 1.000. Riportare a parte `tmux-host` (atteso ~0).
 3. Registrare l'esito qui, aggiornare lo Stato, scansione dati personali,
    commit (niente push). Fase 2 (unit a 30 s nel demone) solo se l'esito è
    positivo e su richiesta.
