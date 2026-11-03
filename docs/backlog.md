@@ -8088,7 +8088,11 @@ cambio: zero righe dei collector, tutti gli output aggiornati. Resta
 e vale ~1.440 righe/giorno da solo, più ~720 di `duplicate session` (stderr di
 tmux alzato a warning). Deciso il 03/11/2026: `LogLevelMax=err` su
 `tmux-host` (si perdono solo i warning di un fallimento di `ExecStartPre`;
-quelli di `ExecStart` erano già ignorati dal prefisso `-`).
+quelli di `ExecStart` erano già ignorati dal prefisso `-`). `LogLevelMax` non
+filtra lo stdout/stderr dei processi di una unit utente (verificato: la riga di
+tmux arrivava ancora a priorità 6), quindi un `ExecCondition` con `tmux
+has-session -t =keepalive` salta la unit quando la sessione esiste: zero righe
+al giro successivo, `Result=exec-condition`, sessioni intatte.
 
 **Fase 1 — demone (03/11/2026).** Implementata secondo
 [ADR 021](adr/021-collector-daemon.md): `deploy/collector-daemon.py`, unit
