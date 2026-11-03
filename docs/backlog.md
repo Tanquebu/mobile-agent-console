@@ -7941,7 +7941,7 @@ systemctl --user status mobile-agent-console-provider-session-states.service
 
 ## PERF-COLL-01 — Collector a timer ravvicinato: costo CPU e rumore nel journal
 
-**Stato:** in corso (fase 0 e journal in produzione, fase 1 in rilascio; vedi
+**Stato:** in corso (fasi 0 e 1 e journal in produzione, misura a 24 h in attesa; vedi
 "Avanzamento" in fondo). Rilevata il 02/11/2026 durante un'indagine sullo
 spazio disco dell'host di riferimento (2 vCPU, load average stabile intorno
 a 3).
@@ -8114,3 +8114,27 @@ e vale ~1.440 righe/giorno da solo; da decidere a parte se zittirlo.
   percorsi dello scratchpad): nessuna occorrenza; gli unici match del
   pattern ampio sono `max(`/`MemoryMax`/`LogLevelMax`.
 
+**Passaggio in produzione (03/11/2026).** Demone prima in directory ombra
+accanto ai timer per ~2 h: 360 confronti per sessione (a parità di
+`source_updated_at`) e su `provider-session-states`, **0 differenze**; nessun
+riavvio, journal con la sola riga di avvio; 4 min 56 s di CPU in 6 h 06 min
+(~1.165 s/24h, −94%), picco 92 MB. Alle 14:44 i timer `claude-history`,
+`codex-history` e `provider-session-states` sono stati fermati e disabilitati
+e il demone, abilitato, scrive sui path reali: file aggiornati entro 10 s,
+modo `0600`. Rollback: `systemctl --user disable --now
+mobile-agent-console-collector-daemon.service` e `systemctl --user enable
+--now` dei tre timer.
+
+**Da fare — misura a 24 h (dal 04/11/2026 alle 14:50).** Punto di partenza:
+2026-11-03T14:44:42+01:00, `CPUUsageNSec=932017000` (azzerato al riavvio:
+se `NRestarts` > 0 o `ActiveEnterTimestamp` è cambiato la lettura non è
+confrontabile).
+1. `systemctl --user show -p CPUUsageNSec,NRestarts,ActiveEnterTimestamp,StatusText
+   mobile-agent-console-collector-daemon.service`: (CPU − 932017000) / 1e9
+   riportato a 24 h; obiettivo ≤ 3.940 s.
+2. Righe di journal dei collector nelle ultime 24 h: `journalctl --user
+   --since "-24 hours" -q -o cat | grep -c` sulle unit `mobile-agent-console-*`
+   (escluse `tmux-host`, contata a parte) e sul demone; obiettivo < 1.000.
+3. Registrare l'esito qui, aggiornare lo Stato, scansione dati personali,
+   commit (niente push). Fase 2 (unit a 30 s nel demone) solo se l'esito è
+   positivo e su richiesta.
