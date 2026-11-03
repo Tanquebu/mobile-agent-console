@@ -367,6 +367,10 @@ session id, provider e livello permessi normalizzato in
 Lo stesso file può includere la percentuale della finestra di contesto: Codex
 la espone nei propri eventi `token_count`; Claude la consegna allo statusline,
 che salva una cache per sessione associata direttamente al pane tmux.
+Questo collector e quelli della cronologia Claude e Codex girano in un unico
+demone persistente con lettura incrementale dei transcript, invece che come tre
+timer oneshot a cinque secondi; il contratto dei file è invariato
+([ADR 021](adr/021-collector-daemon.md)).
 
 La dashboard interroga ogni tre secondi uno stato agentico aggregato. Il
 backend considera soltanto pane con comando corrente `codex` o `claude`,

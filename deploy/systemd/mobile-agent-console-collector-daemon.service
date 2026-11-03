@@ -1,0 +1,31 @@
+[Unit]
+Description=Mobile Agent Console collector daemon (claude-history, codex-history, provider-session-states)
+# PERF-COLL-01: sostituisce i tre timer oneshot claude-history, codex-history
+# e provider-session-states con un unico processo persistente a cache
+# incrementale. Rollback = fermare il demone e riabilitare i tre timer.
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=notify
+NotifyAccess=main
+EnvironmentFile=%h/.config/mobile-agent-console/environment
+ExecStart=/usr/bin/python3 ${MAC_INSTALL_DIR}/deploy/collector-daemon.py --output-dir ${MAC_WORKSPACE_ROOT}/.mobile-agent-console --tmux-socket-file /tmp/tmux-%U/default --claude-projects-root %h/.claude/projects --claude-context-cache %h/.claude/context-window-cache --codex-sessions-root %h/.codex/sessions --antigravity-context-cache %h/.gemini/antigravity-cli/context-window-cache --opencode-db %h/.local/share/opencode/opencode.db --opencode-models-cache %h/.cache/opencode/models.json
+Restart=on-failure
+RestartSec=10
+# Il watchdog scatta se il supervisore non invia WATCHDOG=1 per 60 s.
+WatchdogSec=60
+TimeoutStartSec=120
+UMask=0077
+NoNewPrivileges=yes
+# Priorità bassa: il demone non deve competere con le sessioni interattive.
+Nice=15
+CPUWeight=20
+IOWeight=20
+MemoryHigh=192M
+MemoryMax=256M
+LimitCORE=0
+# Niente PrivateTmp: il socket tmux vive in /tmp.
+
+[Install]
+WantedBy=default.target

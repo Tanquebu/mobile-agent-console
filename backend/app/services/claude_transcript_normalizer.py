@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -43,24 +44,23 @@ def read_tail(path: Path) -> tuple[list[str], bool]:
     return raw.decode("utf-8", errors="ignore").splitlines(), start > 0
 
 
-def _ask_user_question_ids(records: list[dict[str, object]]) -> frozenset[str]:
-    ids: set[str] = set()
-    for record in records:
-        if record.get("type") != "assistant":
-            continue
-        message = record.get("message")
-        content = message.get("content") if isinstance(message, dict) else None
-        if not isinstance(content, list):
-            continue
-        for item in content:
-            if (
-                isinstance(item, dict)
-                and item.get("type") == "tool_use"
-                and item.get("name") == ASK_USER_QUESTION_TOOL
-                and isinstance(item.get("id"), str)
-            ):
-                ids.add(item["id"])
-    return frozenset(ids)
+def _record_ask_user_question_ids(record: dict[str, object]) -> tuple[str, ...]:
+    if record.get("type") != "assistant":
+        return ()
+    message = record.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, list):
+        return ()
+    ids: list[str] = []
+    for item in content:
+        if (
+            isinstance(item, dict)
+            and item.get("type") == "tool_use"
+            and item.get("name") == ASK_USER_QUESTION_TOOL
+            and isinstance(item.get("id"), str)
+        ):
+            ids.append(item["id"])
+    return tuple(ids)
 
 
 def _ask_user_question_text(item: dict[str, object]) -> str | None:
@@ -187,59 +187,153 @@ def text_content(record: dict[str, object], ask_ids: frozenset[str] = frozenset(
     return (role, text) if text else None
 
 
-def normalize_transcript(path: Path) -> dict[str, object]:
-    lines, truncated = read_tail(path)
-    records = []
-    for line in lines:
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(record, dict):
-            records.append(record)
-    ask_ids = _ask_user_question_ids(records)
-    messages = []
-    for record in records:
-        normalized = text_content(record, ask_ids)
-        kind = "message"
+@dataclass(frozen=True, slots=True)
+class TranscriptEntry:
+    """Contributo compatto di una singola riga del transcript.
+
+    `content`/`role`/`kind` sono il candidato messaggio calcolato con ask_ids
+    vuoti (gia' troncato a MAX_MESSAGE_CHARS, `cut` indica che lo era).
+    `results` contiene i tool_result stringa di un record user senza testo, da
+    risolvere in `assemble` contro gli ask_ids dell'intera finestra.
+    """
+
+    ask_ids: tuple[str, ...]
+    ident: str | None
+    timestamp: str | None
+    role: str | None
+    content: str | None
+    kind: str
+    cut: bool
+    results: tuple[tuple[str, str], ...]
+    chars: int
+
+
+def _pending_tool_results(record: dict[str, object]) -> tuple[tuple[str, str], ...]:
+    # Replica le condizioni con cui text_content considera i tool_result di un
+    # record user: nessun blocco "text" nel contenuto.
+    if (
+        record.get("type") != "user"
+        or record.get("isSidechain") is True
+        or record.get("isMeta") is True
+    ):
+        return ()
+    message = record.get("message")
+    if not isinstance(message, dict) or message.get("role") != "user":
+        return ()
+    content = message.get("content")
+    if not isinstance(content, list):
+        return ()
+    if any(
+        isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str)
+        for item in content
+    ):
+        return ()
+    return tuple(
+        (item["tool_use_id"], item["content"])
+        for item in content
+        if isinstance(item, dict)
+        and item.get("type") == "tool_result"
+        and isinstance(item.get("tool_use_id"), str)
+        and isinstance(item.get("content"), str)
+    )
+
+
+def parse_line(text: str) -> TranscriptEntry | None:
+    """Analizza una sola riga; dipende solo dal suo testo. None se irrilevante."""
+    try:
+        record = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(record, dict):
+        return None
+    ask_ids = _record_ask_user_question_ids(record)
+    identifier = record.get("uuid")
+    timestamp = record.get("timestamp")
+    valid = isinstance(identifier, str) and bool(identifier) and isinstance(timestamp, str)
+    role: str | None = None
+    content: str | None = None
+    kind = "message"
+    cut = False
+    results: tuple[tuple[str, str], ...] = ()
+    if valid:
+        normalized = text_content(record)
         if normalized is None:
             names = _tool_names(record)
-            if names is None:
-                continue
-            role, content = "assistant", names
-            kind = "activity"
+            if names is not None:
+                role, content, kind = "assistant", names, "activity"
+            else:
+                results = _pending_tool_results(record)
         else:
             role, content = normalized
-        identifier = record.get("uuid")
-        timestamp = record.get("timestamp")
-        if not isinstance(identifier, str) or not identifier or not isinstance(timestamp, str):
-            continue
-        if len(content) > MAX_MESSAGE_CHARS:
+        if content is not None and len(content) > MAX_MESSAGE_CHARS:
             content = content[:MAX_MESSAGE_CHARS]
-            truncated = True
-        messages.append(
-            {
-                "id": identifier,
-                "role": role,
-                "content": content,
-                "timestamp": timestamp,
-                "kind": kind,
-                "pending": False,
-            }
-        )
-    # Nessun blocco "text" dopo l'ultima attività: il tool è ancora in corso
-    # o in attesa di conferma. Segnale di solo stato (nessun contenuto
-    # aggiuntivo), coerente col confine ADR 007.
+            cut = True
+    if not ask_ids and content is None and not results:
+        return None
+    chars = (len(content) if content is not None else 0) + sum(len(c) for _, c in results)
+    return TranscriptEntry(
+        ask_ids=ask_ids,
+        ident=identifier if valid else None,
+        timestamp=timestamp if valid else None,
+        role=role,
+        content=content,
+        kind=kind,
+        cut=cut,
+        results=results,
+        chars=chars,
+    )
+
+
+def assemble(entries: list[TranscriptEntry], truncated: bool, mtime: float) -> dict[str, object]:
+    """Applica la logica dipendente dall'insieme delle righe della finestra."""
+    ask_ids: set[str] = set()
+    for entry in entries:
+        ask_ids.update(entry.ask_ids)
+    candidates: list[tuple[TranscriptEntry, str, str, str]] = []
+    for entry in entries:
+        if entry.content is not None:
+            assert entry.role is not None
+            candidates.append((entry, entry.role, entry.content, entry.kind))
+            truncated = truncated or entry.cut
+        elif entry.results:
+            parts = [content for tool_id, content in entry.results if tool_id in ask_ids]
+            text = "\n".join(part for part in parts if part.strip()).strip()
+            if not text:
+                continue
+            if len(text) > MAX_MESSAGE_CHARS:
+                text = text[:MAX_MESSAGE_CHARS]
+                truncated = True
+            candidates.append((entry, "user", text, "message"))
+    if len(candidates) > MAX_MESSAGES:
+        candidates = candidates[-MAX_MESSAGES:]
+        truncated = True
+    messages = [
+        {
+            "id": entry.ident,
+            "role": role,
+            "content": content,
+            "timestamp": entry.timestamp,
+            "kind": kind,
+            # Nessun blocco "text" dopo l'ultima attivita': il tool e' ancora
+            # in corso o in attesa di conferma. Segnale di solo stato (nessun
+            # contenuto aggiuntivo), coerente col confine ADR 007.
+            "pending": False,
+        }
+        for entry, role, content, kind in candidates
+    ]
     if messages and messages[-1]["kind"] == "activity":
         messages[-1]["pending"] = True
-    if len(messages) > MAX_MESSAGES:
-        messages = messages[-MAX_MESSAGES:]
-        truncated = True
     return {
-        "source_updated_at": utc_timestamp(path.stat().st_mtime),
+        "source_updated_at": utc_timestamp(mtime),
         "truncated": truncated,
         "messages": messages,
     }
+
+
+def normalize_transcript(path: Path) -> dict[str, object]:
+    lines, truncated = read_tail(path)
+    entries = [entry for line in lines if (entry := parse_line(line)) is not None]
+    return assemble(entries, truncated, path.stat().st_mtime)
 
 
 def atomic_json_write(path: Path, payload: dict[str, object]) -> None:

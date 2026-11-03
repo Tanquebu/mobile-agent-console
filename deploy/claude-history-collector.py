@@ -71,6 +71,11 @@ def _parse_updated_at(value: object) -> float | None:
         return None
 
 
+def _read_json_file(path: Path) -> object:
+    # Nome di modulo sostituibile dal demone dei collector (cache per stat).
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def context_sessions(root: Path) -> dict[str, tuple[str, float | None]]:
     # Ogni file resta sotto ~/.claude/context-window-cache anche a pane/
     # sessione tmux chiusi (nessuna pulizia nota): #{pane_id} di tmux non è
@@ -97,7 +102,7 @@ def context_sessions(root: Path) -> dict[str, tuple[str, float | None]]:
     result: dict[str, tuple[str, float | None]] = {}
     for path in root.glob("*.json") if root.is_dir() else ():
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
+            payload = _read_json_file(path)
         except (OSError, json.JSONDecodeError):
             continue
         pane = payload.get("tmux_pane") if isinstance(payload, dict) else None

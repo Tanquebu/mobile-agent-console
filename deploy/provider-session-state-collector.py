@@ -207,6 +207,11 @@ def _parse_updated_at(value: object) -> float | None:
         return None
 
 
+def _read_json_file(path: Path) -> object:
+    # Nome di modulo sostituibile dal demone dei collector (cache per stat).
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def _pane_context_cache(path: str | None) -> dict[str, tuple[str, float, float | None]]:
     if not path:
         return {}
@@ -224,7 +229,7 @@ def _pane_context_cache(path: str | None) -> dict[str, tuple[str, float, float |
     result: dict[str, tuple[str, float, float | None]] = {}
     for cache_file in root.glob("*.json"):
         try:
-            item = json.loads(cache_file.read_text(encoding="utf-8"))
+            item = _read_json_file(cache_file)
         except (OSError, json.JSONDecodeError):
             continue
         percent = item.get("used_percent") if isinstance(item, dict) else None
@@ -286,7 +291,7 @@ def _opencode_model_context_limit(models_cache: str, provider_id: str, model_id:
     if not path.is_file():
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = _read_json_file(path)
     except (OSError, json.JSONDecodeError):
         return None
     provider = data.get(provider_id) if isinstance(data, dict) else None
@@ -444,7 +449,15 @@ def collect(args: argparse.Namespace) -> dict[str, object]:
     }
 
 
-def main() -> None:
+def write_output(output: Path, payload: dict[str, object]) -> None:
+    output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary = output.with_suffix(".part")
+    temporary.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    os.chmod(temporary, 0o600)
+    temporary.replace(output)
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True)
     parser.add_argument("--tmux-socket-file", required=True)
@@ -454,13 +467,12 @@ def main() -> None:
     parser.add_argument("--antigravity-context-cache")
     parser.add_argument("--opencode-db")
     parser.add_argument("--opencode-models-cache")
-    args = parser.parse_args()
-    output = Path(args.output).resolve()
-    output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    temporary = output.with_suffix(".part")
-    temporary.write_text(json.dumps(collect(args), indent=2), encoding="utf-8")
-    os.chmod(temporary, 0o600)
-    temporary.replace(output)
+    return parser
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    write_output(Path(args.output).resolve(), collect(args))
 
 
 if __name__ == "__main__":
