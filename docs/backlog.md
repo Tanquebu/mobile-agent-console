@@ -7938,3 +7938,179 @@ systemctl --user status mobile-agent-console-provider-session-states.service
   sessione" è disabled con messaggio corretto e nessuna richiesta di rete
   indesiderata, confermato sia a codice sia a runtime. Nessuna regressione
   sulle fasi 1-3 del window manager.
+
+## PERF-COLL-01 — Collector a timer ravvicinato: costo CPU e rumore nel journal
+
+**Stato:** in corso (fase 0 e journal in produzione, fase 1 in rilascio; vedi
+"Avanzamento" in fondo). Rilevata il 02/11/2026 durante un'indagine sullo
+spazio disco dell'host di riferimento (2 vCPU, load average stabile intorno
+a 3).
+
+### Problema
+
+I collector girano come unit `Type=oneshot` lanciate da timer. Tre di loro
+(`claude-history`, `codex-history`, `provider-session-states`) hanno
+`OnUnitActiveSec=5s`, sei hanno 30 s, `rate-limits` e `storage-status` 60 s.
+In totale circa **76.000 avvii al giorno**. Misure su 24 ore (journal
+utente, righe `Consumed … CPU time` scritte da systemd):
+
+| Unit | Avvii/24h | CPU/24h | CPU per avvio |
+| --- | --- | --- | --- |
+| `rate-limits` | 1.411 | ~15.250 s | ~10,8 s |
+| `claude-history` | 15.085 | ~14.430 s | ~0,96 s |
+| `codex-history` | 15.050 | ~2.700 s (solo gli avvii sopra soglia) | — |
+| `provider-session-states` | 15.091 | sotto la soglia di log | — |
+| sei unit a 30 s | 2.821 ciascuna | sotto la soglia di log | — |
+
+Solo le tre righe misurate fanno ~32.400 s di CPU al giorno: in media
+**0,37 core sempre occupato**, circa il 19% di un host a 2 vCPU, con le
+altre unit non contate. Ogni avvio scrive inoltre 2–3 righe nel journal
+(`Starting`, `Finished`, `Consumed`): **~150.000 righe al giorno**, che con
+rsyslog attivo finiscono duplicate anche in syslog. Sull'host di riferimento
+journal e syslog insieme erano arrivati a ~1 GB prima di mettere un tetto.
+
+### Cause
+
+1. **Costo fisso dell'avvio.** Interprete Python, import, unit systemd e
+   righe di journal si pagano a ogni giro, anche quando nulla è cambiato.
+2. **Nessuna memoria fra i giri.** `claude-history` ricostruisce tutto da
+   zero ogni 5 s: `tmux list-panes`, scansione della cache del contesto,
+   lettura dei transcript. Quasi 1 s di CPU per scoprire, quasi sempre, che
+   niente è cambiato. Lo stesso schema vale per `codex-history` e
+   `provider-session-states`.
+3. **`rate-limits` paga gli script esterni.** I ~10,8 s per avvio non sono
+   Python: sono gli script dei provider (`--claude-script`,
+   `--codex-script`) e i runtime che lanciano. Qui un ciclo interno non
+   cambia nulla; servono profilo, cache o frequenza adattiva.
+
+### Direzione proposta
+
+1. **Un demone unico per i collector ad alta frequenza** (`Type=simple`,
+   `Restart=on-failure`) che ospita `claude-history`, `codex-history`,
+   `provider-session-states` e, in un secondo passo, le unit a 30 s. Il
+   **contratto di output resta identico**: stessi file JSON, stessi campi,
+   scrittura atomica `.part` → `os.replace`, permessi `0600`. Backend e
+   frontend non devono accorgersi del cambio.
+2. **Lettura incrementale.** Cache in memoria per `(percorso, st_mtime_ns,
+   st_size)`: si rileggono solo i file cambiati, il JSON di output si
+   riscrive solo se il contenuto cambia. Misurare a parte il costo di
+   `tmux list-panes`, che resta necessario a ogni giro.
+3. **Isolamento dei guasti.** Un collector che solleva un'eccezione o
+   supera il suo timeout non ferma gli altri. Log solo su errori e su cambi
+   di stato, mai a ogni giro. Un `generated_at` aggiornato in ogni output
+   permette al backend di segnalare dati stantii se il demone si blocca.
+4. **`rate-limits` trattato a parte.** Profilare gli script esterni prima di
+   decidere. Opzioni: frequenza adattiva (60 s solo con sessioni attive o
+   finestre oltre soglia, altrimenti minuti) e riuso della cache che lo
+   script Claude già legge. La sonda `codex-quota-probe` copre già il reset
+   anticipato e non va duplicata.
+5. **Hardening equivalente** alle unit oneshot attuali (`UMask=0077`,
+   `NoNewPrivileges=yes`, `ReadWritePaths`), più `Nice`/`CPUWeight` bassi:
+   è lavoro di sfondo e non deve competere con le sessioni.
+
+### Vincoli
+
+- Le unit attivate da socket (`resource-refresh`, `rate-limit-fresh` e le
+  altre `@.service`) devono continuare a funzionare. Se oggi forzano un
+  aggiornamento immediato di un collector, il demone deve offrire un
+  equivalente (segnale o richiesta sul socket), senza che la reattività
+  percepita peggiori.
+- Lo stato delle sessioni non deve arrivare più tardi di oggi (≤ 5 s).
+- Passaggio graduale: si disabilitano i timer di un collector solo dopo
+  aver verificato in produzione che il demone lo sostituisce. Il rollback è
+  riabilitare i timer.
+- Deploy secondo le regole del repo: non ricreare mai `tmux-runtime`.
+
+### Criterio di completamento
+
+- CPU dei collector misurata prima e dopo su 24 ore con lo stesso metodo
+  (sotto). Obiettivo: almeno −80% sui tre collector a 5 s, a parità di
+  reattività.
+- Righe di journal dei collector sotto le 1.000 al giorno a regime.
+- Test esistenti verdi, più test per la lettura incrementale, per
+  l'isolamento dei guasti e per l'invarianza del contratto di output.
+
+### Misura riproducibile
+
+```bash
+journalctl --user --since "-24 hours" -q -o cat -t systemd | awk '
+  /^mobile-agent-console-.*\.service: Consumed/ {
+    u=$1; v=$3
+    if (v ~ /min$/) { sub(/min/,"",v); v*=60 }
+    else if (v ~ /ms$/) { sub(/ms/,"",v); v/=1000 }
+    else sub(/s$/,"",v)
+    t[u]+=v }
+  /^Starting mobile-agent-console-/ { s[$2]++ }
+  END {
+    for (k in t) printf "%-52s %8.0f s CPU/24h\n", k, t[k]
+    for (k in s) printf "avvii %-48s %6d\n", k, s[k] }'
+```
+
+Con il demone attivo le righe `Consumed` per giro spariscono: per il
+confronto usare `systemctl --user show -p CPUUsageNSec` sul demone, letto a
+24 ore di distanza.
+
+### Avanzamento
+
+**Misura di base (02/11/2026, 24 h, comando sopra).** `claude-history`
+14.468 s CPU (15.066 avvii), `rate-limits` 15.284 s (1.410 avvii), 146.548
+righe di journal dei collector. Campionando un avvio alla volta (sotto la
+soglia del journal): `claude-history` 0,94 s, `codex-history` 0,14 s,
+`provider-session-states` 0,21 s. Riferimento per i tre collector a 5 s:
+**~19.700 s CPU/24h**; obiettivo −80% = demone sotto ~3.940 s/24h.
+
+**Profilo `rate-limits`.** Il collector Python costa ~0,1 s, lo script quote
+Claude 0,11 s; lo script quote **Codex** 9,6 s di CPU e ~20 s di wall (timeout
+del collector a 30 s): a ogni giro decodificava ogni riga di tutti i rollout
+(~1,7 GB) per trovare l'ultimo snapshot delle quote.
+
+**Fase 0 — script quote Codex (03/11/2026, in produzione).** Lo script, che
+vive fuori dal repository, ora scorre i rollout per `mtime` decrescente,
+legge ciascuno a ritroso decodificando solo le righe con `rate_limits` e si
+ferma appena lo snapshot trovato è più recente del file successivo (un evento
+non può essere più nuovo dell'ultima modifica del suo file). Output `--json`
+identico byte per byte; testuale identico salvo l'età in minuti. Copia della
+versione precedente e della nuova nelle personalizzazioni locali, fuori dal
+repo. Unit `rate-limits`: **0,29 s per avvio contro ~11 s (−97%)**. La
+frequenza adattiva non serve più.
+
+**Journal (03/11/2026, in produzione).** Verificato su una sola unit
+(`cpu-load`) che `LogLevelMax=notice` elimina `Starting`/`Finished`/`Consumed`
+lasciando le righe di fallimento del manager; con una unit transitoria di
+prova emerso che taglia anche lo stderr dello script (priorità info), quindi
+si aggiunge `SyslogLevel=warning`, verificato che riporta lo stderr nel
+journal. `storage-status` ha anche `StandardOutput=null` (il suo stdout è solo
+il messaggio di successo). Applicato alle 12 unit a timer frequenti; restano
+fuori quelle orarie/giornaliere (~50 righe/giorno). Primi 4 minuti dopo il
+cambio: zero righe dei collector, tutti gli output aggiornati. Resta
+`tmux-host` (non è un collector, è la keepalive del server tmux): il warning
+`Found left-over process … (tmux: server)` è intrinseco a `KillMode=process`
+e vale ~1.440 righe/giorno da solo; da decidere a parte se zittirlo.
+
+**Fase 1 — demone (03/11/2026).** Implementata secondo
+[ADR 021](adr/021-collector-daemon.md): `deploy/collector-daemon.py`, unit
+`mobile-agent-console-collector-daemon.service` (`Type=notify`,
+`WatchdogSec=60`), normalizzatori divisi in `parse_line`/`assemble`,
+`IncrementalTranscriptCache` e `StatCache` in
+`backend/app/services/transcript_cache.py`.
+- Equivalenza: normalizzatore di HEAD, nuovo e cache incrementale identici su
+  65 transcript reali (40 Claude, 25 Codex); a cache calda 0,008 s contro
+  2,7 s. `collect()` oneshot e in cache identici nello stesso istante; il
+  demone in directory ombra ha prodotto file identici alla produzione.
+- Prova di 180 s sull'host: **2,79 s CPU** (~0,0155 core, ~1.340 s/24h
+  estrapolati, −93% sui tre collector), RSS massimo 75 MB.
+- SA-TEST indipendente: `STATUS: PASSED` (fuzz differenziale 105 seed per
+  normalizzatore con finestra scorrevole, mutazioni dei chiamanti, guasti di
+  scrittura, worker bloccati, SIGTERM, sd_notify astratto, unit verificata).
+  Corretti dopo il rapporto: tetto 32 voci alla cache di
+  `recent_json_records` (valori da ~1 MiB, rischio di superare `MemoryMax`) e
+  uscita del demone se un thread worker muore (il watchdog parte dal thread
+  principale e non lo vedrebbe). Rischi accettati, documentati nell'ADR:
+  riscritture sul posto non append non rilevate (sorgenti append-only).
+- `backend-test`: 669 test verdi; ruff segnalava un I001 preesistente in
+  `app/main.py`, corretto in un commit separato.
+- Scansione dati personali sul diff (righe aggiunte e file nuovi: percorsi
+  assoluti, username, hostname, IP/Tailscale, token, progetti privati,
+  percorsi dello scratchpad): nessuna occorrenza; gli unici match del
+  pattern ampio sono `max(`/`MemoryMax`/`LogLevelMax`.
+

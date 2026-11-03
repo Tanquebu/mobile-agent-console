@@ -9,6 +9,11 @@ Documentation=https://github.com/Tanquebu/mobile-agent-console
 
 [Service]
 Type=oneshot
+# PERF-COLL-01: nessuna riga di journal a ogni giro (Starting/Finished/
+# Consumed sono info); restano i fallimenti del manager e lo stderr dello
+# script, alzato a warning.
+LogLevelMax=notice
+SyslogLevel=warning
 # Volutamente senza RemainAfterExit: il timer omonimo riesegue questa unit
 # per ricreare la sessione se sparisce a host acceso, e un'unit "active
 # (exited)" non verrebbe riavviata dal trigger.

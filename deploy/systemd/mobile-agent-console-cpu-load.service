@@ -3,6 +3,11 @@ Description=Collect Mobile Agent Console host CPU saturation
 
 [Service]
 Type=oneshot
+# PERF-COLL-01: nessuna riga di journal a ogni giro (Starting/Finished/
+# Consumed sono info); restano i fallimenti del manager e lo stderr dello
+# script, alzato a warning.
+LogLevelMax=notice
+SyslogLevel=warning
 EnvironmentFile=%h/.config/mobile-agent-console/environment
 ExecStart=/usr/bin/python3 ${MAC_INSTALL_DIR}/deploy/cpu-load-collector.py --output ${MAC_WORKSPACE_ROOT}/.mobile-agent-console/cpu-load.json
 UMask=0077

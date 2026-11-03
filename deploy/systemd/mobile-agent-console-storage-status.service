@@ -3,6 +3,13 @@ Description=Refresh application retention status without scanning projects
 
 [Service]
 Type=oneshot
+# PERF-COLL-01: nessuna riga di journal a ogni giro (Starting/Finished/
+# Consumed sono info); restano i fallimenti del manager e lo stderr dello
+# script, alzato a warning.
+LogLevelMax=notice
+SyslogLevel=warning
+# Lo stdout è solo il messaggio di successo: con SyslogLevel=warning passerebbe.
+StandardOutput=null
 EnvironmentFile=%h/.config/mobile-agent-console/environment
 ExecStart=/usr/bin/python3 ${MAC_INSTALL_DIR}/deploy/storage-inventory-collector.py --config ${MAC_STORAGE_INVENTORY_CONFIG_FILE} --output ${MAC_WORKSPACE_ROOT}/.mobile-agent-console/storage-inventory.json --status-only
 UMask=0077

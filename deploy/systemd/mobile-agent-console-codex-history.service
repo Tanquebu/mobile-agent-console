@@ -3,6 +3,11 @@ Description=Collect Mobile Agent Console Codex history
 
 [Service]
 Type=oneshot
+# PERF-COLL-01: nessuna riga di journal a ogni giro (Starting/Finished/
+# Consumed sono info); restano i fallimenti del manager e lo stderr dello
+# script, alzato a warning.
+LogLevelMax=notice
+SyslogLevel=warning
 TimeoutStartSec=20s
 EnvironmentFile=%h/.config/mobile-agent-console/environment
 ExecStart=/usr/bin/python3 ${MAC_INSTALL_DIR}/deploy/codex-history-collector.py --output ${MAC_WORKSPACE_ROOT}/.mobile-agent-console/codex-history.json --tmux-socket-file /tmp/tmux-%U/default --codex-sessions-root %h/.codex/sessions

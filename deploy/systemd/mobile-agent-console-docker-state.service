@@ -3,6 +3,11 @@ Description=Collect Mobile Agent Console Docker container state and memory
 
 [Service]
 Type=oneshot
+# PERF-COLL-01: nessuna riga di journal a ogni giro (Starting/Finished/
+# Consumed sono info); restano i fallimenti del manager e lo stderr dello
+# script, alzato a warning.
+LogLevelMax=notice
+SyslogLevel=warning
 EnvironmentFile=%h/.config/mobile-agent-console/environment
 ExecStart=/usr/bin/python3 ${MAC_INSTALL_DIR}/deploy/docker-state-collector.py --output ${MAC_WORKSPACE_ROOT}/.mobile-agent-console/docker-state.json
 # L'hardening diverge da quello del collector di osservabilita' host per una
