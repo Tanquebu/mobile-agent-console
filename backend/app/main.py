@@ -106,7 +106,6 @@ from .services.claude_history_service import ClaudeHistoryService
 from .services.cpu_load_service import CpuLoadService, CpuLoadState
 from .services.dictation_client import AUDIO_TYPES, MAX_AUDIO_BYTES, DictationClient, DictationError
 from .services.disk_space_service import DiskSpaceService, DiskSpaceState
-from .services.storage_inventory_service import StorageInventoryService, StorageInventoryState
 from .services.favorite_service import FavoriteService
 from .services.host_observability_contract import HostObservabilitySnapshot
 from .services.host_observability_service import (
@@ -148,6 +147,7 @@ from .services.snapshot_service import (
     SnapshotService,
     SnapshotSession,
 )
+from .services.storage_inventory_service import StorageInventoryService, StorageInventoryState
 from .services.tmux_service import (
     SessionNotFound,
     TmuxError,
