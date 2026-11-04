@@ -7941,8 +7941,10 @@ systemctl --user status mobile-agent-console-provider-session-states.service
 
 ## PERF-COLL-01 — Collector a timer ravvicinato: costo CPU e rumore nel journal
 
-**Stato:** in corso (fasi 0 e 1 e journal in produzione, misura a 24 h in attesa; vedi
-"Avanzamento" in fondo). Rilevata il 02/11/2026 durante un'indagine sullo
+**Stato:** fase 1 completata (fasi 0 e 1 e journal in produzione; misura a
+24 h del 04/11/2026 positiva: demone ~1.243 s CPU/24h, −94%, 222 righe di
+journal/24h). Fase 2 (unit a 30 s nel demone) aperta, solo su richiesta; vedi
+"Avanzamento" in fondo. Rilevata il 02/11/2026 durante un'indagine sullo
 spazio disco dell'host di riferimento (2 vCPU, load average stabile intorno
 a 3).
 
@@ -8146,3 +8148,32 @@ confrontabile).
 3. Registrare l'esito qui, aggiornare lo Stato, scansione dati personali,
    commit (niente push). Fase 2 (unit a 30 s nel demone) solo se l'esito è
    positivo e su richiesta.
+
+**Misura a 24 h (04/11/2026, ~14:52).** Esito **positivo**, entrambi gli
+obiettivi raggiunti.
+- Demone: `NRestarts=0`, `ActiveEnterTimestamp` invariato (03/11 14:44:25),
+  `StatusText=3/3 ok`: lettura confrontabile. `CPUUsageNSec=1249858593000`,
+  quindi 1.248,9 s in ~24 h 07 min, **~1.243 s/24h** riportati a 24 h:
+  **−94%** sui ~19.700 s di base, sotto l'obiettivo di 3.940 s e in linea con
+  la stima della fase ombra (~1.165 s/24h). Memoria: corrente 106,5 MB,
+  picco 149,6 MB (148 MB a 17 h: si è stabilizzata), `MemoryHigh` 201,3 MB
+  (192 MiB) non raggiunto.
+- Journal, ultime 24 h, tutte le unit `mobile-agent-console-*`: **222
+  righe** (base 146.548, obiettivo < 1.000). Suddivisione:
+  - `tmux-host` 146, tutte fra l'inizio della finestra e le 15:50 del
+    03/11, cioè prima dell'`ExecCondition`; dopo, **0** righe in ~23 h.
+  - Demone 2: un `TimeoutExpired` di `tmux list-panes` su `codex-history`
+    alle 13:05 del 04/11 e il rientro (`di nuovo ok`) nello stesso secondo.
+    L'isolamento dei guasti e il log solo sui cambi di stato funzionano
+    come previsto.
+  - Unit orarie e giornaliere (`disk-space`, `tls-renew`,
+    `storage-inventory`, `codex-quota-probe`) 60, come atteso.
+  - 8 avvisi `RuntimeMaxSec= has no effect … Type=oneshot` (4 unit, due
+    `daemon-reload` del 03/11): rumore di configurazione da pulire
+    separatamente, non legato al demone.
+  - `cpu-load` 4 righe: un timeout alle 13:07 del 04/11, due minuti dopo
+    il timeout di `tmux list-panes`. Coincidono con un momento in cui l'host
+    era saturo; da tenere d'occhio, non riguarda il demone.
+  - `resource-refresh@` 2 righe (un aggiornamento su richiesta).
+- Le unit ad alta frequenza non scrivono più nulla a regime: tutte le righe
+  rimaste sono eventi reali o unit a bassa frequenza.
