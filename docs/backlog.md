@@ -8136,9 +8136,10 @@ mobile-agent-console-collector-daemon.service` e `systemctl --user enable
 2026-11-03T14:44:42+01:00, `CPUUsageNSec=932017000` (azzerato al riavvio:
 se `NRestarts` > 0 o `ActiveEnterTimestamp` è cambiato la lettura non è
 confrontabile).
-1. `systemctl --user show -p CPUUsageNSec,NRestarts,ActiveEnterTimestamp,StatusText
+1. `systemctl --user show -p CPUUsageNSec,NRestarts,ActiveEnterTimestamp,StatusText,MemoryCurrent,MemoryPeak
    mobile-agent-console-collector-daemon.service`: (CPU − 932017000) / 1e9
-   riportato a 24 h; obiettivo ≤ 3.940 s.
+   riportato a 24 h; obiettivo ≤ 3.940 s. Registrare anche la memoria
+   (picco 148 MB a 17 h, ombra 92 MB, `MemoryHigh` 192 MB).
 2. Righe di journal dei collector nelle ultime 24 h: `journalctl --user
    --since "-24 hours" -q -o cat | grep -c` sulle unit `mobile-agent-console-*`
    e sul demone; obiettivo < 1.000. Riportare a parte `tmux-host` (atteso ~0).
