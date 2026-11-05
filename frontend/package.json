@@ -23,7 +23,8 @@
     "test:console:browser": "node tests/session-console-browser.mjs",
     "test:quotes:browser": "node tests/quote-copy-browser.mjs",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:recovery:browser": "node tests/session-recovery-browser.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^4.7.0",

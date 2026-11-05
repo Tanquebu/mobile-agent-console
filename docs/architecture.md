@@ -456,3 +456,29 @@ mostra “arresto richiesto” fino alla verifica della fotografia successiva.
 ## Inventario spazio e conservazione
 
 La vista amministrativa Spazio e archiviazione segue [ADR 019](adr/019-storage-inventory.md): collector host e snapshot sanitizzato, backend in sola lettura, regole e recupero dei materiali nelle applicazioni proprietarie.
+
+### Registro delle sessioni da recuperare
+
+`recoverable_sessions` conserva le sessioni osservate fino a chiusura o
+archiviazione esplicita da MAC, ripresa riuscita o rimozione del riferimento.
+Un task del backend osserva tmux ogni cinque secondi anche senza browser aperti;
+creazione, ripresa e rinomina aggiornano subito il registro. Il menu distingue
+le sessioni attive dalle interrotte. La coppia id tmux/data di creazione separa
+le incarnazioni quando il server riutilizza gli id numerici.
+
+Sono persistiti soltanto nome, directory, profilo conservativo, ultima presenza
+e UUID della conversazione Codex/Claude quando disponibile dal collector già
+abilitato. L'UUID conosciuto resta valido se una raccolta successiva non lo
+contiene. Una scomparsa non dimostra OOM: anche uscita dal CLI o chiusura esterna
+restano recuperabili. Non è possibile ricostruire sessioni già scomparse prima
+dell'attivazione del registro o mai osservate dal backend.
+
+Osservazioni e mutazioni del ciclo di vita sono serializzate nel processo del
+backend. Il recupero ricontrolla presenza, allowlist directory e profilo e usa
+lo stesso launcher server-side dell'archivio. Le voci attive non possono essere
+riprese o rimosse. Un lancio rifiutato conserva il riferimento; il successo
+crea una nuova sessione e sostituisce la vecchia voce. Come per l'archivio, il
+successo del launcher non garantisce che il CLI resti vivo: il monitor registra
+anche l'eventuale nuova interruzione. Le conversazioni e i processi non vengono
+salvati dal registro. Il recupero ricrea il pane principale; non ricostruisce
+layout, pane aggiuntivi o processi in memoria.

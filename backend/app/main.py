@@ -72,6 +72,8 @@ from .schemas import (
     PushPublicKeyView,
     PushSubscriptionInput,
     PushUnsubscribeInput,
+    RecoverableSessionView,
+    RecoveryList,
     RenameSessionInput,
     ResizePaneInput,
     RestoreItemView,
@@ -131,6 +133,7 @@ from .services.rate_limit_fresh_client import (
 )
 from .services.rate_limit_history_service import RateLimitHistory, RateLimitHistoryService
 from .services.rate_limit_status_service import RateLimitStatus, RateLimitStatusService
+from .services.recovery_service import RecoveryService
 from .services.session_profile_service import SessionProfileService
 from .services.session_timeline_service import (
     SessionTimelineInvalidResponse,
@@ -424,6 +427,8 @@ def create_app(
     database = Database(settings.database_path) if settings.database_auth_enabled else None
     users = UserService(database.engine) if database else None
     archives = ArchiveService(database.engine) if database else None
+    recovery = RecoveryService(database.engine) if database else None
+    lifecycle_lock = asyncio.Lock()
     session_visibility = SessionVisibilityService(database.engine) if database else None
     favorites = FavoriteService(database.engine) if database else None
     session_profiles = SessionProfileService(settings.session_profiles_path)
@@ -529,14 +534,27 @@ def create_app(
                     logger.exception("Unable to poll agent statuses for push notifications")
                 await asyncio.sleep(settings.push_poll_interval_seconds)
 
+        async def track_sessions() -> None:
+            if recovery is None:
+                return
+            while True:
+                try:
+                    async with lifecycle_lock:
+                        await _observe_sessions()
+                except Exception:
+                    logger.exception("Unable to update session recovery registry")
+                await asyncio.sleep(5)
+
+        recovery_task = asyncio.create_task(track_sessions())
         cleanup_task = asyncio.create_task(cleanup_attachments())
         push_poll_task = asyncio.create_task(poll_agent_attention_for_push())
         try:
             yield
         finally:
+            recovery_task.cancel()
             cleanup_task.cancel()
             push_poll_task.cancel()
-            for task in (cleanup_task, push_poll_task):
+            for task in (cleanup_task, push_poll_task, recovery_task):
                 try:
                     await task
                 except asyncio.CancelledError:
@@ -662,8 +680,97 @@ def create_app(
             if created is None:
                 return
             await asyncio.to_thread(session_profiles.set, created.id, profile)
+            await _observe_sessions()
         except Exception:
             logger.exception("Unable to record profile for session %s", session_name)
+
+    async def serialize_lifecycle():
+        async with lifecycle_lock:
+            yield
+
+    async def _observe_sessions() -> None:
+        if recovery is None:
+            return
+        live = await gateway.list_sessions()
+        profiles = await asyncio.to_thread(session_profiles.read)
+        keys = set()
+        observations = []
+        for item in live:
+            incarnation = item.created_at.isoformat() if item.created_at else "unknown"
+            keys.add((item.id, incarnation))
+            try:
+                directory = item.path or await gateway.pane_path(item.id)
+            except (SessionNotFound, TmuxError):
+                continue
+            profile = profiles.get(item.id) or session_profile(item.current_command)
+            # Recovery never silently restores bypass permissions.
+            profile = profile.removesuffix("_yolo")
+            provider_id = None
+            if profile == "codex" and settings.codex_history_enabled:
+                provider_id = await asyncio.to_thread(codex_history.provider_session_id, item.id)
+            elif profile == "claude" and settings.claude_history_enabled:
+                provider_id = await asyncio.to_thread(claude_history.provider_session_id, item.id)
+            observations.append({"session_id": item.id, "incarnation": incarnation,
+                                     "name": item.name, "directory": directory, "profile": profile,
+                                     "provider_session_id": provider_id})
+        await asyncio.to_thread(recovery.observe, keys, observations)
+
+    def recovery_service() -> RecoveryService:
+        if recovery is None:
+            raise HTTPException(503, "Session recovery requires the metadata database")
+        return recovery
+
+    @app.get("/api/v1/recovery", response_model=RecoveryList,
+             dependencies=[Depends(require_active_session), Depends(serialize_lifecycle)])
+    async def list_recovery() -> RecoveryList:
+        try:
+            await _observe_sessions()
+        except TmuxError as exc:
+            raise HTTPException(503, "tmux unavailable") from exc
+        return RecoveryList(sessions=[RecoverableSessionView.model_validate(
+            row, from_attributes=True) for row in await asyncio.to_thread(recovery_service().list)])
+
+    async def missing_recovery(entry_id: str):
+        service = recovery_service()
+        try:
+            await _observe_sessions()
+        except TmuxError as exc:
+            raise HTTPException(503, "tmux unavailable") from exc
+        item = await asyncio.to_thread(service.get, entry_id)
+        if item is None:
+            raise HTTPException(404, "Recovery entry not found")
+        if item.alive:
+            raise HTTPException(409, "Session is still active")
+        return item
+
+    @app.post("/api/v1/recovery/{entry_id}/restore", response_model=Accepted, status_code=201,
+              dependencies=[Depends(require_operator), Depends(serialize_lifecycle)])
+    async def restore_recovery(entry_id: str, payload: ConfirmedAction) -> Accepted:
+        if not payload.confirmed:
+            raise HTTPException(400, "Recovery requires explicit confirmation")
+        item = await missing_recovery(entry_id)
+        roots = [Path(root).resolve() for root in settings.allowed_roots]
+        directory, _ = _resolve_within_allowed_roots(item.directory, roots)
+        try:
+            await gateway.create_session(item.name, str(directory), item.profile,
+                                         resume=True, resume_id=item.provider_session_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except TmuxError as exc:
+            raise HTTPException(409, _tmux_mutation_error(exc, "Unable to recover session")) from exc
+        await _record_created_profile(item.name, item.profile)
+        await _prepare_artifacts_folder(item.name)
+        await asyncio.to_thread(recovery_service().delete, entry_id)
+        return Accepted()
+
+    @app.delete("/api/v1/recovery/{entry_id}", status_code=204,
+                dependencies=[Depends(require_operator), Depends(serialize_lifecycle)])
+    async def dismiss_recovery(entry_id: str, payload: ConfirmedAction) -> Response:
+        if not payload.confirmed:
+            raise HTTPException(400, "Dismissal requires explicit confirmation")
+        await missing_recovery(entry_id)
+        await asyncio.to_thread(recovery_service().delete, entry_id)
+        return Response(status_code=204)
 
     def archive_service() -> ArchiveService:
         if not archives:
@@ -1335,7 +1442,7 @@ def create_app(
         "/api/v1/sessions",
         response_model=Accepted,
         status_code=201,
-        dependencies=[Depends(require_operator)],
+        dependencies=[Depends(require_operator), Depends(serialize_lifecycle)],
     )
     async def create_session(payload: CreateSessionInput) -> Accepted:
         roots = [Path(root).resolve() for root in settings.allowed_roots]
@@ -1690,6 +1797,7 @@ def create_app(
         "/api/v1/sessions/{session_id}/archive",
         response_model=ArchivedSessionView,
         status_code=201,
+        dependencies=[Depends(require_operator), Depends(serialize_lifecycle)],
     )
     async def archive_session(
         session_id: str,
@@ -1745,6 +1853,8 @@ def create_app(
             await asyncio.to_thread(service.delete, item.id)
             raise HTTPException(409, "Unable to archive session") from exc
         await asyncio.to_thread(session_profiles.remove, session_id)
+        if recovery:
+            await asyncio.to_thread(recovery.close, session_id)
         await _cleanup_session_files(session_id, archive_id=item.id)
         return ArchivedSessionView.model_validate(item, from_attributes=True)
 
@@ -1773,7 +1883,7 @@ def create_app(
         "/api/v1/archives/{archive_id}/restore",
         response_model=Accepted,
         status_code=201,
-        dependencies=[Depends(require_operator)],
+        dependencies=[Depends(require_operator), Depends(serialize_lifecycle)],
     )
     async def restore_archive(archive_id: str, payload: ConfirmedAction) -> Accepted:
         if not payload.confirmed:
@@ -1908,7 +2018,7 @@ def create_app(
     @app.post(
         "/api/v1/snapshots/{snapshot_id}/restore",
         response_model=RestoreResult,
-        dependencies=[Depends(require_operator)],
+        dependencies=[Depends(require_operator), Depends(serialize_lifecycle)],
     )
     async def restore_snapshot(
         snapshot_id: str,
@@ -2630,7 +2740,7 @@ def create_app(
     @app.delete(
         "/api/v1/sessions/{session_id}",
         status_code=204,
-        dependencies=[Depends(require_operator)],
+        dependencies=[Depends(require_operator), Depends(serialize_lifecycle)],
     )
     async def terminate_session(session_id: str, payload: ConfirmedAction) -> Response:
         if not payload.confirmed:
@@ -2643,6 +2753,8 @@ def create_app(
             raise HTTPException(404, "Session not found") from exc
         except TmuxError as exc:
             raise HTTPException(409, str(exc)) from exc
+        if recovery:
+            await asyncio.to_thread(recovery.close, session_id)
         await _cleanup_session_files(session_id)
         # La sessione è terminata: il profilo persistito (in particolare le
         # varianti yolo) non deve restare assegnato a un id che tmux può
@@ -2653,11 +2765,12 @@ def create_app(
     @app.post(
         "/api/v1/sessions/{session_id}/rename",
         response_model=Accepted,
-        dependencies=[Depends(require_operator)],
+        dependencies=[Depends(require_operator), Depends(serialize_lifecycle)],
     )
     async def rename_session(session_id: str, payload: RenameSessionInput) -> Accepted:
         try:
             await gateway.rename_session(session_id, payload.name)
+            await _observe_sessions()
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         except SessionNotFound as exc:

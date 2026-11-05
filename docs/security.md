@@ -373,3 +373,12 @@ vivi e il server tmux. Dati assenti o incoerenti bloccano l'azione. Il target di
 `kill`. Nessun segnale, nome unit o comando è accettato dal client. Esito ed
 endpoint sono auditati dal normale middleware; il body non viene registrato.
 L’inventario spazio (ADR 019) non espone comandi né percorsi selezionabili. Il collector legge processi e directory solo sull’host, esportando nomi progetto e contatori minimizzati. Il backend riceve uno snapshot limitato a 1 MiB, validato con schema chiuso e riservato agli amministratori. Nessun mount aggiuntivo dei progetti o accesso ai database applicativi; assenza di evidenze di attività non equivale ad autorizzazione a cancellare.
+
+Il registro `recoverable_sessions` amplia i metadati persistenti ai terminali
+osservati, inclusi quelli creati esternamente: nome, directory, profilo,
+identità tmux/data creazione, ultima presenza e UUID conversazione opzionale.
+Questi dati entrano nei backup SQLite; nessun output o prompt viene copiato.
+Lettura autenticata, ripresa/rimozione operator/admin con CSRF e conferma,
+rate limit e audit ordinari. Il recupero riconvalida le root consentite e non
+ripristina automaticamente profili con bypass dei permessi. Rimuovere una voce
+non cancella la conversazione del provider né i file del progetto.

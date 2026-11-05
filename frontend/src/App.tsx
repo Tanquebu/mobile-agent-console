@@ -1,3 +1,4 @@
+import { RecoverableSession, listRecovery, restoreRecovery, dismissRecovery } from "./api";
 import { StorageInventoryPanel } from "./StorageInventoryPanel";
 import { Dictation } from "./Dictation";
 import { FormEvent, ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -167,8 +168,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Copia delle citazioni",
-  description: "Ogni citazione ha un’icona per copiare solo il testo quotato, senza l’introduzione dell’agente. Nei messaggi compressi premi prima Mostra tutto. Copia pulito continua a copiare il messaggio completo.",
+  title: "Riprendi le sessioni interrotte",
+  description: "Il menu Sessioni da recuperare conserva le sessioni aperte anche se scompaiono da tmux. Puoi riprenderle con resume o rimuovere i riferimenti che non servono più. Chiusure e archiviazioni da MAC escono dal registro.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -4296,6 +4297,73 @@ function ArchiveModal({
   );
 }
 
+function RecoveryModal({ onClose, onRestored }: {
+  onClose: () => void;
+  onRestored: () => Promise<void>;
+}) {
+  const [items, setItems] = useState<RecoverableSession[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  async function refresh() { setItems(await listRecovery()); }
+  useEffect(() => {
+    refresh().catch((value) => setError(errorMessage(value))).finally(() => setLoading(false));
+  }, []);
+  async function act(item: RecoverableSession, restore: boolean) {
+    const message = restore
+      ? `Riprendere “${item.name}”? ${item.provider_session_id ? "La conversazione verrà ripresa direttamente." : "Se previsto dal CLI, si aprirà il selettore di resume."}`
+      : `Rimuovere il riferimento a “${item.name}”? La conversazione del CLI non verrà eliminata.`;
+    if (!window.confirm(message)) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (restore) await restoreRecovery(item.id);
+      else await dismissRecovery(item.id);
+      await refresh();
+      if (restore) await onRestored();
+    } catch (value) { setError(errorMessage(value)); }
+    finally { setBusy(false); }
+  }
+  const filtered = items.filter((item) => `${item.name} ${item.directory} ${item.profile}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !busy) onClose();
+    }}>
+      <section className="help-modal snapshot-modal" role="dialog" aria-modal="true" aria-labelledby="recovery-title">
+        <header>
+          <div><span className="eyebrow">CONTINUITÀ SESSIONI</span><h2 id="recovery-title">Sessioni da recuperare</h2></div>
+          <button className="modal-close" disabled={busy} onClick={onClose} aria-label="Chiudi">×</button>
+        </header>
+        <p>Le sessioni scomparse da tmux restano qui fino alla ripresa o alla rimozione. L’interruzione può dipendere da OOM, crash o uscita dal CLI. Le chiusure da MAC non restano nel registro.</p>
+        <button disabled={busy || loading} onClick={() => {
+          setError(""); setLoading(true);
+          refresh().catch((value) => setError(errorMessage(value))).finally(() => setLoading(false));
+        }}>Aggiorna</button>
+        <input className="archive-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cerca per nome o percorso…" aria-label="Cerca sessioni da recuperare" />
+        <div className="snapshot-existing">
+          {loading && <p className="empty">Caricamento…</p>}
+          {filtered.map((item) => <article className="snapshot-card" key={item.id}>
+            <div>
+              <strong>{item.name}</strong>
+              <small>{item.alive ? "Attiva" : "Interrotta · ripresa disponibile"} · {item.profile}</small>
+              <small>{item.directory}</small>
+              <small>Ultima presenza: {new Date(item.last_seen_at).toLocaleString()}</small>
+              {!item.alive && <small>{item.provider_session_id ? "Resume diretto della conversazione" : "Resume tramite selettore del CLI, se disponibile"}</small>}
+            </div>
+            {!item.alive && <div className="snapshot-actions">
+              <button disabled={busy || loading} onClick={() => void act(item, true)}>Riprendi</button>
+              <button className="danger" disabled={busy || loading} onClick={() => void act(item, false)}>Rimuovi riferimento</button>
+            </div>}
+          </article>)}
+          {!loading && filtered.length === 0 && <p className="empty">Nessuna sessione da mostrare.</p>}
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+      </section>
+    </div>
+  );
+}
+
 function HiddenSessionsModal({
   sessions,
   canManage,
@@ -6715,6 +6783,7 @@ function SessionList({
   const [showHelp, setShowHelp] = useState(false);
   const [showSnapshots, setShowSnapshots] = useState(false);
   const [showArchives, setShowArchives] = useState(false);
+  const [showRecovery, setShowRecovery] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<Session | null>(null);
   const [showAudit, setShowAudit] = useState(false);
   const [showBackups, setShowBackups] = useState(false);
@@ -7196,6 +7265,11 @@ function SessionList({
                     <span className="action-label">{t.archivedSessions}</span>
                   </button>
                 )}
+                {identity.role !== "viewer" && <button type="button" role="menuitem" className="snapshot-button"
+                  onClick={() => { setShowDashboardActions(false); setShowRecovery(true); }}>
+                  <span className="action-icon" aria-hidden="true">↻</span>
+                  <span className="action-label">Sessioni da recuperare</span>
+                </button>}
                 <button
                   type="button"
                   role="menuitem"
@@ -7718,6 +7792,7 @@ function SessionList({
           onLanguageChange={chooseLanguage}
         />
       )}
+      {showRecovery && <RecoveryModal onClose={() => setShowRecovery(false)} onRestored={refreshSessions} />}
       {showArchives && (
         <ArchiveModal
           onClose={() => setShowArchives(false)}

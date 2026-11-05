@@ -515,3 +515,15 @@ Il client deve aggiornare Host dopo successo o esito incerto. Limite dedicato
 ### GET /api/v1/storage-inventory
 
 Sola lettura, admin-only. Restituisce uno snapshot v1 con collected_at, total_bytes, free_bytes, free_change_bytes opzionale, projects (nome, byte, byte dipendenze, evidenza attività, ultimo commit), jobs (etichetta, timestamp, stato, contatori e link opzionale) e stale calcolato dal backend. Restituisce null se il collector non ha prodotto dati validi. Nessun parametro path o azione di pulizia.
+
+### Sessioni da recuperare
+
+- `GET /api/v1/recovery`: sessioni osservate non chiuse da MAC, con `id`
+  opaco, `session_id`, nome, directory, profilo conservativo,
+  `provider_session_id` opzionale, `last_seen_at` e `alive`.
+- `POST /api/v1/recovery/{id}/restore`: operator/admin, CSRF e body
+  `{"confirmed":true}`; `201` dopo la ricreazione con resume.
+- `DELETE /api/v1/recovery/{id}`: stessi controlli, `204`; rimuove soltanto
+  il riferimento. Entrambe le mutazioni rifiutano sessioni attive (`409`),
+  richiedono una nuova osservazione tmux riuscita (`503` in caso di errore)
+  e rispondono `404` per riferimenti assenti. Il registro richiede SQLite.

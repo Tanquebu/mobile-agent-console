@@ -544,3 +544,18 @@ class FavoriteInput(BaseModel):
     path: str = Field(min_length=1, max_length=4096)
     label: str | None = Field(default=None, max_length=255)
     kind: str = Field(default="file", pattern="^(file|dir)$")
+
+
+class RecoverableSessionView(BaseModel):
+    id: str
+    session_id: str
+    name: str
+    directory: str
+    profile: str
+    provider_session_id: str | None
+    last_seen_at: datetime
+    alive: bool
+
+
+class RecoveryList(BaseModel):
+    sessions: list[RecoverableSessionView]

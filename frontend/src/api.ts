@@ -1332,3 +1332,32 @@ export interface StorageInventory {
 export async function fetchStorageInventory(): Promise<StorageInventory | null> {
   return (await request("/api/v1/storage-inventory")).json();
 }
+
+
+export type RecoverableSession = {
+  id: string;
+  session_id: string;
+  name: string;
+  directory: string;
+  profile: string;
+  provider_session_id: string | null;
+  last_seen_at: string;
+  alive: boolean;
+};
+
+export async function listRecovery(): Promise<RecoverableSession[]> {
+  const response = await request("/api/v1/recovery");
+  return (await response.json()).sessions;
+}
+
+export async function restoreRecovery(id: string): Promise<void> {
+  await request(`/api/v1/recovery/${encodeURIComponent(id)}/restore`, {
+    method: "POST", body: JSON.stringify({ confirmed: true }),
+  });
+}
+
+export async function dismissRecovery(id: string): Promise<void> {
+  await request(`/api/v1/recovery/${encodeURIComponent(id)}`, {
+    method: "DELETE", body: JSON.stringify({ confirmed: true }),
+  });
+}

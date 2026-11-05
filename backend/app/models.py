@@ -114,3 +114,17 @@ class Favorite(Base):
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
 
+
+
+class RecoverableSession(Base):
+    __tablename__ = "recoverable_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(10), index=True)
+    incarnation: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(256))
+    directory: Mapped[str] = mapped_column(String(4096))
+    profile: Mapped[str] = mapped_column(String(32))
+    provider_session_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    alive: Mapped[bool] = mapped_column(Boolean)
