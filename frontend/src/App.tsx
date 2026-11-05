@@ -167,8 +167,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Controlli Host e scope orfani",
-  description: "Dalla vista Host puoi richiedere l’arresto degli scope tmux orfani, con conferma e nuova verifica dei pane attivi. Il menu amministratore raccoglie anche spazio e archiviazione del server. Gli esiti delle archiviazioni sono aggiornati ogni minuto.",
+  title: "Copia delle citazioni",
+  description: "Ogni citazione ha un’icona per copiare solo il testo quotato, senza l’introduzione dell’agente. Nei messaggi compressi premi prima Mostra tutto. Copia pulito continua a copiare il messaggio completo.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -976,7 +976,43 @@ function parseMarkdownBlocks(text: string): MarkdownBlockItem[] {
   return blocks;
 }
 
-function MarkdownContent({ content, onPreviewPath }: { content: string; onPreviewPath?: PreviewPathHandler }) {
+function MarkdownQuote({ text, onPreviewPath, copyEnabled }: { text: string; onPreviewPath?: PreviewPathHandler; copyEnabled: boolean }) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(""), 2000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+  const label = feedback || "Copia citazione";
+  return (
+    <blockquote className="chat-quote">
+      {copyEnabled && (
+        <div className="chat-quote-toolbar">
+          <button
+            type="button"
+            className="chat-quote-copy"
+            title={label}
+            aria-label={label}
+            onClick={async () => {
+              const content = contentRef.current?.textContent;
+              if (content == null) return;
+              setFeedback(await copyToClipboard(cleanShareableOutput(content)) ? "Citazione copiata" : "Copia non riuscita: riprova");
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              {feedback === "Citazione copiata" ? <path d="m5 12 4 4L19 6" /> : <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" /></>}
+            </svg>
+          </button>
+          <span className="chat-quote-feedback" role="status">{feedback}</span>
+        </div>
+      )}
+      <div ref={contentRef}><MarkdownInline text={text} onPreviewPath={onPreviewPath} /></div>
+    </blockquote>
+  );
+}
+
+function MarkdownContent({ content, onPreviewPath, quoteCopyEnabled = true }: { content: string; onPreviewPath?: PreviewPathHandler; quoteCopyEnabled?: boolean }) {
   const blocks = parseMarkdownBlocks(content);
   // Namespace di slug locale a questo render: azzerato ad ogni chiamata così
   // istanze diverse di MarkdownContent (blocchi chat diversi) non si influenzano
@@ -1029,9 +1065,7 @@ function MarkdownContent({ content, onPreviewPath }: { content: string; onPrevie
         }
         if (block.type === "quote") {
           return (
-            <blockquote key={idx}>
-              <MarkdownInline text={block.text} onPreviewPath={onPreviewPath} />
-            </blockquote>
+            <MarkdownQuote key={idx} text={block.text} onPreviewPath={onPreviewPath} copyEnabled={quoteCopyEnabled} />
           );
         }
         if (block.type === "hr") {
@@ -1191,7 +1225,7 @@ function ChatBlockItem({
         <pre><PreviewPathText text={displayContent} onPreviewPath={onPreviewPath} /></pre>
       ) : (
         <div className="chat-markdown">
-          <MarkdownContent content={displayContent} onPreviewPath={onPreviewPath} />
+          <MarkdownContent content={displayContent} onPreviewPath={onPreviewPath} quoteCopyEnabled={!isCollapsible || isExpanded} />
         </div>
       )}
     </article>

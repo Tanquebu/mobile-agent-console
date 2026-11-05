@@ -21,6 +21,7 @@
     "test:orphans:browser": "node tests/orphan-control-browser.mjs",
     "test:resources:browser": "node tests/resource-alerts-browser.mjs",
     "test:console:browser": "node tests/session-console-browser.mjs",
+    "test:quotes:browser": "node tests/quote-copy-browser.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },
