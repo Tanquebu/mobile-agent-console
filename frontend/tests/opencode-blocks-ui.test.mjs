@@ -272,6 +272,15 @@ test("la regex dei blocchi rileva path con tipi anteprimabili, assoluti o relati
     "[file] data/postproduction/cataniaaiai/puntata-06-v1.mp4 (11.7MB)",
   ).flatMap((part) => part.path ? [part.path] : []);
   assert.deepEqual(relative, ["data/postproduction/cataniaaiai/puntata-06-v1.mp4"]);
+
+  const documents = module.exports.previewPathParts(
+    "CV /workspace/planning/curricula/cv-tech-lead-\n  spec-013.pdf, data/report.DOCX e /tmp/photo.tiff; ignora /tmp/archive.zip e manual.pdf.",
+  ).flatMap((part) => part.path ? [part.path] : []);
+  assert.deepEqual(documents, [
+    "/workspace/planning/curricula/cv-tech-lead-spec-013.pdf",
+    "data/report.DOCX",
+    "/tmp/photo.tiff",
+  ]);
 });
 
 test("i path spezzati su righe fisiche dalla TUI diventano un unico target di anteprima", () => {

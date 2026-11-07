@@ -18,6 +18,7 @@ const browser = await chromium.launch({ headless: true, executablePath: process.
 try {
   const context = await browser.newContext({
     viewport: { width: 320, height: 720 },
+    ignoreHTTPSErrors: true,
     locale: "it-IT",
     permissions: ["clipboard-read", "clipboard-write"],
   });
@@ -45,6 +46,12 @@ try {
                 "",
                 "/tmp/mac-preview-browser/chronicles/demo-chronicle-campana-",
                 "  v1.png.",
+                "",
+                "Ecco il CV: `/workspace/planning/curricula/cv-tech-lead-spec-013-2026-09-24.pdf`",
+                "",
+                "[Documento Word](/workspace/report.docx)",
+                "",
+                "data/cv.PDF",
               ].join("\n"),
             }),
           });
@@ -88,6 +95,16 @@ try {
       });
     }
     if (path === "/api/v1/sessions") return json(route, { sessions });
+    if (path === "/api/v1/sessions/1/directory") return json(route, { path: "/workspace" });
+    if (path === "/api/v1/sessions/1/file/download") {
+      const filePath = url.searchParams.get("path");
+      return route.fulfill({
+        status: 200,
+        headers: { "Content-Disposition": `attachment; filename="${filePath.split("/").pop()}"` },
+        contentType: "application/octet-stream",
+        body: "download fixture",
+      });
+    }
     if (path === "/api/v1/agent-statuses") {
       if (forceSessionExpired) return json(route, { detail: "Sessione scaduta" }, 401);
       return json(route, { statuses: waitingAuthorization ? [{ session_id: "1", provider: "codex", state: "waiting_authorization", summary: "riepilogo abbreviato", detail: "Attende", permission_state: "standard", permission_detail: "Standard" }] : [] });
@@ -168,6 +185,23 @@ try {
   await page.getByRole("button", { name: "Cambia sessione" }).click();
   await page.locator(".session-switcher-item", { hasText: "osservabilità" }).click();
   assert.equal(await composer.inputValue(), "bozza prima sessione");
+
+  // File inline, link Markdown e card relativa: download senza chiamare l'anteprima.
+  for (const [label, expectedPath] of [
+    ["Scarica: /workspace/planning/curricula/cv-tech-lead-spec-013-2026-09-24.pdf", "/workspace/planning/curricula/cv-tech-lead-spec-013-2026-09-24.pdf"],
+    ["Scarica: /workspace/report.docx", "/workspace/report.docx"],
+    ["Scarica: cv.PDF", "/workspace/data/cv.PDF"],
+  ]) {
+    const pendingDownload = page.waitForEvent("download");
+    await page.getByRole("button", { name: label, exact: true }).click();
+    const download = await pendingDownload;
+    assert.equal(download.suggestedFilename(), expectedPath.split("/").pop());
+    const downloadUrl = new URL(download.url());
+    assert.equal(downloadUrl.pathname, "/api/v1/sessions/1/file/download");
+    assert.equal(downloadUrl.searchParams.get("path"), expectedPath);
+    assert.ok(!metadataPaths.includes(expectedPath));
+    assert.equal(await page.getByRole("dialog", { name: "Anteprima file" }).count(), 0);
+  }
 
   const previewLink = page.getByRole("button", { name: /Apri anteprima file: \/tmp\/mac-preview-browser\/report\.md/ });
   await previewLink.waitFor();
@@ -382,4 +416,4 @@ try {
   await browser.close();
 }
 
-console.log("Session console browser checks passed (block preview, Unicode, drafts, Clear, attachment overflow, Codex history and recovery, full approval text, paused scroll, Opus upload and playback)");
+console.log("Session console browser checks passed (document downloads, block preview, Unicode, drafts, Clear, attachment overflow, Codex history and recovery, full approval text, paused scroll, Opus upload and playback)");

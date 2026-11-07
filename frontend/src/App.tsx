@@ -168,8 +168,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Riprendi le sessioni interrotte",
-  description: "Il menu Sessioni da recuperare conserva le sessioni aperte anche se scompaiono da tmux. Puoi riprenderle con resume o rimuovere i riferimenti che non servono più. Chiusure e archiviazioni da MAC escono dal registro.",
+  title: "Scarica i documenti dai messaggi",
+  description: "I percorsi di PDF, documenti Word e altri file scaricabili nei messaggi diventano cliccabili. Un tocco avvia il download; Markdown, immagini, audio e video continuano ad aprirsi in anteprima.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -464,8 +464,9 @@ type PreviewPathHandler = (path: string) => void;
 // anche i path relativi che gli agenti annunciano spesso (es. "[file] data/...mp4"):
 // serve almeno uno slash da qualche parte, così una parola qualunque che finisce
 // per caso con un'estensione media non diventa un falso positivo.
-const BLOCK_PREVIEW_PATH_RE = /[^\s<>"'`()\[\]{}]*\/(?:\r?\n[ \t]*)?[^\s<>"'`()\[\]{}]+?(?:\r?\n[ \t]*(?!\/)[^\s<>"'`()\[\]{}]+)*?\.(?:md|markdown|mp3|m4a|wav|opus|ogg|mp4|jpe?g|png|webp)(?=$|[\s,.;:!?"'`)\]}])/gi;
-const EXACT_BLOCK_PREVIEW_PATH_RE = /^[^\n\0]*\/[^\n\0]+\.(?:md|markdown|mp3|m4a|wav|opus|ogg|mp4|jpe?g|png|webp)$/i;
+// Include anche i formati solo download, gestiti come nel browser directory.
+const BLOCK_PREVIEW_PATH_RE = /[^\s<>"'`()\[\]{}]*\/(?:\r?\n[ \t]*)?[^\s<>"'`()\[\]{}]+?(?:\r?\n[ \t]*(?!\/)[^\s<>"'`()\[\]{}]+)*?\.(?:md|markdown|mp3|m4a|wav|opus|ogg|mp4|jpe?g|png|webp|pdf|docx?|gif|bmp|tiff?)(?=$|[\s,.;:!?"'`)\]}])/gi;
+const EXACT_BLOCK_PREVIEW_PATH_RE = /^[^\n\0]*\/[^\n\0]+\.(?:md|markdown|mp3|m4a|wav|opus|ogg|mp4|jpe?g|png|webp|pdf|docx?|gif|bmp|tiff?)$/i;
 
 // Regex specifica per i path inviati esplicitamente con SendUserFile:
 // il normalizzatore backend li formatta come "[file] /percorso/qualunque".
@@ -530,7 +531,6 @@ function BlockFileCard({
   size: string | null;
   onPreviewPath: PreviewPathHandler;
 }) {
-  const t = translations[readLanguage()];
   const name = path.split("/").pop() || path;
   const ext = name.includes(".") ? name.split(".").pop()!.toUpperCase() : "";
   return (
@@ -538,7 +538,7 @@ function BlockFileCard({
       type="button"
       className="block-file-card"
       onClick={() => onPreviewPath(path)}
-      aria-label={`${t.openFilePreview}: ${name}`}
+      aria-label={`${filePathActionLabel(path)}: ${name}`}
       title={path}
     >
       <FileTypeIcon type="file" name={name} />
@@ -563,15 +563,14 @@ function PreviewPathText({
   onPreviewPath?: PreviewPathHandler;
 }) {
   if (!onPreviewPath) return <>{text}</>;
-  const t = translations[readLanguage()];
   return previewPathParts(text).map((part, index) => part.path ? (
     <button
       type="button"
       className="block-preview-link"
       key={`${index}-${part.path}`}
       onClick={() => onPreviewPath(part.path!)}
-      aria-label={`${t.openFilePreview}: ${part.path}`}
-      title={t.openFilePreview}
+      aria-label={`${filePathActionLabel(part.path)}: ${part.path}`}
+      title={filePathActionLabel(part.path)}
     >
       {part.value}
     </button>
@@ -687,7 +686,7 @@ function MarkdownInline({ text, onPreviewPath }: { text: string; onPreviewPath?:
                 className="block-preview-link code"
                 key={idx}
                 onClick={() => onPreviewPath(token.value)}
-                aria-label={`${translations[readLanguage()].openFilePreview}: ${token.value}`}
+                aria-label={`${filePathActionLabel(token.value)}: ${token.value}`}
               >
                 <code>{token.value}</code>
               </button>
@@ -710,7 +709,7 @@ function MarkdownInline({ text, onPreviewPath }: { text: string; onPreviewPath?:
                 className="block-preview-link"
                 key={idx}
                 onClick={() => onPreviewPath(token.href)}
-                aria-label={`${translations[readLanguage()].openFilePreview}: ${token.href}`}
+                aria-label={`${filePathActionLabel(token.href)}: ${token.href}`}
               >
                 {token.text}
               </button>
@@ -1414,6 +1413,15 @@ function previewKindFor(name: string, mediaType?: string): PreviewKind {
   if (mediaType?.startsWith("image/") || PREVIEWABLE_IMAGE.test(name)) return "image";
   if ((mediaType === "audio/mpeg" || mediaType === "audio/mp4" || mediaType === "audio/wav" || mediaType === "audio/ogg" || mediaType === "audio/opus") || PREVIEWABLE_AUDIO.test(name)) return "audio";
   return "text";
+}
+
+function isDownloadOnly(path: string): boolean {
+  return isDownloadable(path) && previewKindFor(path) === "text";
+}
+
+function filePathActionLabel(path: string): string {
+  const t = translations[readLanguage()];
+  return isDownloadOnly(path) ? t.download : t.openFilePreview;
 }
 
 type BrowserSort = "name-asc" | "name-desc" | "date-desc" | "date-asc";
@@ -7955,6 +7963,15 @@ function Console({
       const resolvedPath = path.startsWith("/")
         ? path
         : joinPath((await fetchDirectory(session.id)).path, path);
+      if (isDownloadOnly(resolvedPath)) {
+        const anchor = document.createElement("a");
+        anchor.href = fileDownloadUrl(session.id, resolvedPath);
+        anchor.download = resolvedPath.split("/").pop() || "";
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        return;
+      }
       const metadata = await fetchFileMetadata(session.id, resolvedPath);
       openPreviewWindow({
         resolveSource: () => filePreviewSource(session.id, metadata.path, metadata.modified_at, metadata.media_type),
