@@ -1236,3 +1236,76 @@ textarea:focus { border-color: #70b184; box-shadow: 0 0 0 3px #70b18420; }
 .storage-item:last-child { border-bottom: 0; }
 .storage-item h3 { margin: 0; }
 .storage-item p { margin-block: .4rem; }
+
+/* Layout console a 3 colonne (solo desktop, hook useMediaQuery in App.tsx):
+   sessioni | output + prompt | dettagli. Il mobile resta invariato. */
+.console-sidebar { display: none; }
+@media (min-width: 1100px) {
+  .console.desktop-layout {
+    --left-panel: 260px;
+    --right-panel: 300px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    width: 100%;
+    max-width: min(100vw, 1800px);
+    height: calc(100dvh - 48px);
+  }
+  .console.desktop-layout > .console-header,
+  .console.desktop-layout > .yolo-strip,
+  .console.desktop-layout > .output-wrap,
+  .console.desktop-layout > .composer { grid-column: 2; }
+  .console.desktop-layout > .console-header { grid-row: 1; }
+  .console.desktop-layout > .yolo-strip { grid-row: 2; }
+  .console.desktop-layout > .output-wrap { grid-row: 3; padding: 6px 12px 0; }
+  .console.desktop-layout > .composer { grid-row: 4; padding: 8px 12px 10px; }
+
+  .console.desktop-layout .console-sidebar {
+    display: flex; flex-direction: column; gap: 10px; grid-row: 1 / -1; min-width: 0; min-height: 0;
+    overflow: hidden; padding: 10px; background: #141d17;
+  }
+  .console-sidebar-left { grid-column: 1; width: var(--left-panel); border-right: 1px solid #26352c; }
+  .console-sidebar-right { grid-column: 3; width: var(--right-panel); border-left: 1px solid #26352c; }
+  .console.desktop-layout .console-sidebar.collapsed { width: 44px; padding: 8px 4px; align-items: center; }
+  .console-sidebar-left .panel-toggle { align-self: flex-end; }
+  .console-sidebar-right .panel-toggle { align-self: flex-start; }
+  .console-sidebar.collapsed .panel-toggle { align-self: center; }
+  .panel-toggle { flex: 0 0 auto; width: 30px; min-height: 30px; border: 1px solid #344b3b; border-radius: 8px; padding: 0; background: #101713; color: #9be5b3; font-size: 1rem; line-height: 1; }
+  .panel-toggle:hover { background: #1b2820; }
+  .panel-title { color: #7ea58c; font-size: .68rem; letter-spacing: .13em; text-transform: uppercase; }
+  .console-sidebar-left .session-switcher-list { padding: 0; overflow-y: auto; min-height: 0; }
+  .console-sidebar-left .session-switcher-item { padding: 8px 10px; border-radius: 12px; }
+  .console-sidebar-left .session-copy { min-width: 0; }
+  .console-sidebar-left .session-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .panel-collapsed-icons { display: flex; flex-direction: column; align-items: center; gap: 6px; overflow-y: auto; min-height: 0; }
+  .panel-mini-session { width: 32px; min-height: 32px; border: 1px solid #293a30; border-radius: 10px; padding: 0; background: #172019; color: #d2e3d7; font-size: .8rem; }
+  .panel-mini-session.current { border-color: #9be5b3; background: #1a261e; }
+  .panel-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+  .console-sidebar-right .agent-info-bar { grid-row: auto; flex-direction: column; align-items: stretch; border: 1px solid #26352c; border-radius: 12px; padding: 10px; background: #101713; }
+  .console-sidebar-right .agent-info-primary { flex-wrap: wrap; justify-content: flex-start; }
+  .console-sidebar-right .agent-info-limits { flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; }
+  .console-sidebar-right .agent-limit-card { width: 100%; }
+  .console-sidebar-right .disk-alert { margin: 0; }
+  .console-sidebar-right .special-actions {
+    position: static; left: auto; right: auto; bottom: auto; max-height: none; overflow: visible;
+    padding: 8px; border-radius: 12px; background: #101713; box-shadow: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .console-sidebar-right .special-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+  .console-sidebar-right .special-keys-grid button { white-space: nowrap; }
+
+  /* colonna centrale compatta */
+  .console.desktop-layout .console-header { display: flex; align-items: center; gap: 10px; padding: 6px 12px; }
+  .console.desktop-layout .console-header .session-header-copy { flex: 1 1 auto; display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
+  .console.desktop-layout .console-header .session-header-copy > small { flex: 0 1 auto; }
+  .console.desktop-layout .recent-sessions { flex: 0 1 auto; margin-left: auto; }
+  .console.desktop-layout .output-label { padding: 0 4px 4px; }
+  .console.desktop-layout .composer textarea { resize: vertical; }
+  .console.desktop-layout .composer > small.attachment-error { margin-top: 4px; }
+  .console.desktop-layout .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+  .console.desktop-layout .actions .dictation { margin: 0; flex: 0 1 auto; }
+  .console.desktop-layout .actions .dictation button { min-height: 44px; }
+  .console.desktop-layout .actions > button { min-height: 44px; }
+  .console.desktop-layout .actions > button.secondary { flex: 0 0 44px; width: 44px; padding: 0; }
+  .console.desktop-layout .actions > button[type="submit"] { margin-left: auto; padding: 0 22px; }
+}

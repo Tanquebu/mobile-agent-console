@@ -136,6 +136,86 @@ function useOnlineStatus(): boolean {
   return online;
 }
 
+function useMediaQuery(query: string): boolean {
+  const read = () => typeof window.matchMedia === "function" && window.matchMedia(query).matches;
+  const [matches, setMatches] = useState(read);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia(query);
+    const onChange = () => setMatches(media.matches);
+    onChange();
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, [query]);
+  return matches;
+}
+
+const LEFT_PANEL_KEY = "mac.console.leftPanel";
+const RIGHT_PANEL_KEY = "mac.console.rightPanel";
+
+function readPanelOpen(key: string): boolean {
+  try {
+    return window.localStorage.getItem(key) !== "collapsed";
+  } catch {
+    return true;
+  }
+}
+
+function usePersistedPanel(key: string): [boolean, (update: (open: boolean) => boolean) => void] {
+  const [open, setOpen] = useState(() => readPanelOpen(key));
+  function change(update: (open: boolean) => boolean) {
+    const next = update(open);
+    setOpen(next);
+    try {
+      window.localStorage.setItem(key, next ? "open" : "collapsed");
+    } catch {
+      /* stato non persistito: il pannello funziona comunque */
+    }
+  }
+  return [open, change];
+}
+
+function SessionSwitcherList({ sessions, currentId, statuses, onPick }: {
+  sessions: Session[];
+  currentId: string;
+  statuses: Record<string, AgentStatus>;
+  onPick: (item: Session) => void;
+}) {
+  return (
+    <div className="session-switcher-list">
+      {sessions.map((item) => (
+        <button
+          type="button"
+          key={item.id}
+          className={`session-switcher-item ${item.id === currentId ? "current" : ""}`}
+          onClick={() => onPick(item)}
+        >
+          <span className="session-copy">
+            <strong>
+              {item.name}
+              {statuses[item.id] && (
+                <span
+                  className={`agent-state ${statuses[item.id].state}`}
+                  title={`${statuses[item.id].provider}: ${statuses[item.id].detail}`}
+                >
+                  {AGENT_STATE_ICON[statuses[item.id].state]}
+                </span>
+              )}
+              {isYoloSession(item) && (
+                <span className="yolo-pill compact" title={translations[readLanguage()].yoloTitle}>
+                  {yoloLabel()}
+                </span>
+              )}
+            </strong>
+            <small>{item.current_command}</small>
+          </span>
+        </button>
+      ))}
+      {sessions.length === 0 && <p className="empty">{translations[readLanguage()].noSessions}</p>}
+    </div>
+  );
+}
+
 type Connection = "connecting" | "online" | "offline" | "closed";
 
 const CONNECTION_LABEL: Record<Connection, string> = {
@@ -7854,6 +7934,9 @@ function Console({
   const [deletingAttachmentId, setDeletingAttachmentId] = useState("");
   const [followingOutput, setFollowingOutput] = useState(true);
   const [showSpecialKeys, setShowSpecialKeys] = useState(false);
+  const desktop = useMediaQuery("(min-width: 1100px)");
+  const [leftPanelOpen, setLeftPanelOpen] = usePersistedPanel(LEFT_PANEL_KEY);
+  const [rightPanelOpen, setRightPanelOpen] = usePersistedPanel(RIGHT_PANEL_KEY);
   const [showToolsActions, setShowToolsActions] = useState(false);
   const [compacting, setCompacting] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -8020,7 +8103,7 @@ function Console({
   }, []);
 
   useEffect(() => {
-    if (!showSwitcher && !loadSwitcherSessions) return;
+    if (!showSwitcher && !loadSwitcherSessions && !desktop) return;
     let active = true;
     const refresh = () => {
       listSessions()
@@ -8033,7 +8116,7 @@ function Console({
       active = false;
       window.clearInterval(interval);
     };
-  }, [showSwitcher, loadSwitcherSessions]);
+  }, [showSwitcher, loadSwitcherSessions, desktop]);
 
   useEffect(() => {
     if (!agentic) return;
@@ -8746,8 +8829,384 @@ function Console({
     }
   }
 
+  const desktopLayout = desktop && !fullscreenOutput;
+  const dictationNode = (
+      <Dictation
+        disabled={sending || uploading || connection === "closed"}
+        onBusy={setDictationBusy}
+        sentRevision={sentRevision}
+        onTranscript={(text) => {
+          const next = draftRef.current ? `${draftRef.current}\n${text}` : text;
+          if (next.length > 65536) return false;
+          onDraftChange(next);
+          return true;
+        }}
+      />
+  );
+  const agentInfoNode = agenticStatus && (ownStatus || ownProviderLimit) ? (
+    <section className="agent-info-bar" aria-label="Stato agente">
+      <div className="agent-info-primary">
+        {ownStatus && (
+          <span className="agent-info-state" title={`${ownStatus.provider}: ${ownStatus.detail}`}>
+            <i className={`agent-state ${ownStatus.state}`}>{AGENT_STATE_ICON[ownStatus.state]}</i>
+            {getAgentStateLegend().find(([st]) => st === ownStatus.state)?.[1] ?? ownStatus.detail}
+          </span>
+        )}
+        {isYoloSession(session) && (
+          <span className="yolo-badge" title={translations[readLanguage()].yoloTitle}>
+            {yoloLabel()}
+          </span>
+        )}
+        {ownStatus?.context_used_percent != null && (
+          <span
+            className="context-badge"
+            style={{
+              borderColor: rateLimitColor(ownStatus.context_used_percent),
+              color: rateLimitColor(ownStatus.context_used_percent),
+            }}
+            title="Finestra di contesto utilizzata"
+          >
+            <small className="context-label">CTX</small>
+            <strong>{Math.round(ownStatus.context_used_percent)}%</strong>
+          </span>
+        )}
+      </div>
+      {ownProviderLimit?.available && ownProviderLimit.windows.length > 0 && (
+        <div className="agent-info-limits">
+          {ownProviderLimit.windows.map((window) => (
+            <div
+              key={window.label}
+              className="agent-limit-card"
+              title={rateLimitWindowDescription(window) ?? undefined}
+            >
+              <div className="agent-limit-header">
+                <span className="agent-limit-label">{window.label}</span>
+                <strong
+                  className="agent-limit-value"
+                  style={{ color: rateLimitColor(window.used_percent) }}
+                >
+                  {window.used_percent === null ? "n/d" : `${Math.round(window.used_percent)}%`}
+                </strong>
+              </div>
+              {formatRateLimitReset(window.resets_at) && (
+                <small className="agent-info-reset">reset {formatRateLimitReset(window.resets_at)}</small>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  ) : null;
+  const specialActionsNode = (
+      <div className="special-actions" aria-label={translations[readLanguage()].specialFunctions}>
+        <div className="special-section">
+          <button
+            type="button"
+            className="special-section-toggle"
+            aria-expanded={showToolsActions}
+            onClick={() => setShowToolsActions((value) => !value)}
+          >
+            <span className="special-section-title">{translations[readLanguage()].toolsAndActions}</span>
+            <svg
+              className={`special-chevron ${showToolsActions ? "expanded" : ""}`}
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+          {showToolsActions && (
+            <div className="special-grid">
+              <button
+                disabled={connection === "closed"}
+                type="button"
+                onClick={() => setDirectoryState("open")}
+              >
+                <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                </svg>
+                <span>{translations[readLanguage()].directoryContentBtn}</span>
+              </button>
+              <button
+                disabled={connection === "closed"}
+                type="button"
+                onClick={() => setShowArtifacts(true)}
+              >
+                <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                  <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                  <line x1="12" y1="22.08" x2="12" y2="12" />
+                </svg>
+                <span>{translations[readLanguage()].artifactsBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowFavorites(true)}
+              >
+                <span className="action-icon-sm" aria-hidden="true">★</span>
+                <span>{translations[readLanguage()].favorites}</span>
+              </button>
+              <button
+                disabled={connection === "closed" || sendingArtifactPrompt}
+                type="button"
+                onClick={() => void sendArtifactInstructions()}
+              >
+                <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                <span>{sendingArtifactPrompt ? translations[readLanguage()].sendingInstructions : translations[readLanguage()].deliverArtifactBtn}</span>
+              </button>
+              {agenticStatus && (
+                <>
+                  <button
+                    disabled={connection === "closed" || sendingArchiveSummaryPrompt}
+                    type="button"
+                    onClick={() => void sendArchiveSummaryInstructions()}
+                  >
+                    <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                      <line x1="16" y1="13" x2="8" y2="13" />
+                      <line x1="16" y1="17" x2="8" y2="17" />
+                      <polyline points="10 9 9 9 8 9" />
+                    </svg>
+                    <span>{sendingArchiveSummaryPrompt ? "Invio richiesta…" : "Prepara riepilogo archivio"}</span>
+                  </button>
+                  <button
+                    disabled={connection === "closed" || compacting || clearing || changingModel}
+                    type="button"
+                    className="command"
+                    onClick={() => void runCompact()}
+                  >
+                    <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <polyline points="4 14 10 14 10 20" />
+                      <polyline points="20 10 14 10 14 4" />
+                      <line x1="14" y1="10" x2="21" y2="3" />
+                      <line x1="3" y1="21" x2="10" y2="14" />
+                    </svg>
+                    <span>{compacting ? "Compact…" : "Compact"}</span>
+                  </button>
+                  <button
+                    disabled={connection === "closed" || compacting || clearing || changingModel}
+                    type="button"
+                    className="command"
+                    onClick={() => void runClear()}
+                  >
+                    <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                    </svg>
+                    <span>{clearing ? "Clear…" : "Clear"}</span>
+                  </button>
+                  <button
+                    disabled={connection === "closed" || compacting || clearing || changingModel}
+                    type="button"
+                    className="command"
+                    onClick={() => void runModel()}
+                  >
+                    <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <rect x="4" y="4" width="16" height="16" rx="2" />
+                      <rect x="9" y="9" width="6" height="6" />
+                      <line x1="9" y1="1" x2="9" y2="4" />
+                      <line x1="15" y1="1" x2="15" y2="4" />
+                      <line x1="9" y1="20" x2="9" y2="23" />
+                      <line x1="15" y1="20" x2="15" y2="23" />
+                      <line x1="20" y1="9" x2="23" y2="9" />
+                      <line x1="20" y1="14" x2="23" y2="14" />
+                      <line x1="1" y1="9" x2="4" y2="9" />
+                      <line x1="1" y1="14" x2="4" y2="14" />
+                    </svg>
+                    <span>{changingModel ? "Model…" : "Model"}</span>
+                  </button>
+                </>
+              )}
+              {(session.current_command.toLowerCase().includes("claude")
+                || /agy|antigravity/i.test(session.current_command)) && (
+                <button
+                  disabled={connection === "closed"}
+                  type="button"
+                  className="command"
+                  onClick={() => void pressSpecialKey("Shift-Tab")}
+                >
+                  <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                  <span>{/agy|antigravity/i.test(session.current_command) ? "AGY" : "Claude"} · {translations[readLanguage()].changePermissions}</span>
+                </button>
+              )}
+              {session.current_command.toLowerCase().includes("codex") && (
+                <button
+                  disabled={connection === "closed"}
+                  type="button"
+                  className="command"
+                  onClick={() => void openCodexPermissions()}
+                >
+                  <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                  <span>Codex · {translations[readLanguage()].permissions}</span>
+                </button>
+              )}
+              {panes.length > 1 && (
+                <button
+                  disabled={connection === "closed" || closingPane || !paneId}
+                  type="button"
+                  className="danger"
+                  onClick={() => void closePane()}
+                >
+                  <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                  <span>{closingPane ? translations[readLanguage()].closingPane : translations[readLanguage()].closePane}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="special-section">
+          <span className="special-section-title">{translations[readLanguage()].terminalKeys}</span>
+          <div className="special-keys-grid">
+            <button
+              disabled={connection === "closed"}
+              type="button"
+              aria-label="Up"
+              title="Up (↑)"
+              onClick={() => void pressSpecialKey("Up")}
+            >
+              <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <line x1="12" y1="19" x2="12" y2="5" />
+                <polyline points="5 12 12 5 19 12" />
+              </svg>
+            </button>
+            <button
+              disabled={connection === "closed"}
+              type="button"
+              aria-label="Down"
+              title="Down (↓)"
+              onClick={() => void pressSpecialKey("Down")}
+            >
+              <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <polyline points="19 12 12 19 5 12" />
+              </svg>
+            </button>
+            <button
+              disabled={connection === "closed"}
+              type="button"
+              aria-label="Left"
+              title="Left (←)"
+              onClick={() => void pressSpecialKey("Left")}
+            >
+              <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <line x1="19" y1="12" x2="5" y2="12" />
+                <polyline points="12 19 5 12 12 5" />
+              </svg>
+            </button>
+            <button
+              disabled={connection === "closed"}
+              type="button"
+              aria-label="Right"
+              title="Right (→)"
+              onClick={() => void pressSpecialKey("Right")}
+            >
+              <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <line x1="5" y1="12" x2="19" y2="12" />
+                <polyline points="12 5 19 12 12 19" />
+              </svg>
+            </button>
+            {outputMode === "terminal" && (
+              <button
+                disabled={connection === "closed"}
+                type="button"
+                aria-label="Vai in fondo (Ctrl+End)"
+                title="Torna in fondo alla cronologia del pane (Ctrl+End)"
+                onClick={() => void pressSpecialKey("C-End")}
+              >
+                <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <line x1="12" y1="3" x2="12" y2="17" />
+                  <polyline points="6 11 12 17 18 11" />
+                  <line x1="5" y1="21" x2="19" y2="21" />
+                </svg>
+              </button>
+            )}
+            <button
+              disabled={connection === "closed"}
+              type="button"
+              aria-label="Tab"
+              title="Tab"
+              onClick={() => void pressSpecialKey("Tab")}
+            >
+              Tab
+            </button>
+            <button
+              disabled={connection === "closed"}
+              type="button"
+              aria-label="Escape"
+              title="Escape"
+              onClick={() => void pressSpecialKey("Escape")}
+            >
+              Esc
+            </button>
+            <button
+              disabled={connection === "closed"}
+              type="button"
+              className="danger"
+              aria-label="Ctrl-C"
+              title="Ctrl-C (Interrompi)"
+              onClick={() => void pressSpecialKey("C-c")}
+            >
+              Ctrl-C
+            </button>
+          </div>
+        </div>
+      </div>
+  );
+
   return (
-    <main className={`console ${fullscreenOutput ? "fullscreen-console" : ""}${isYoloSession(session) ? " yolo" : ""}`}>
+    <main className={`console ${fullscreenOutput ? "fullscreen-console" : ""}${isYoloSession(session) ? " yolo" : ""}${desktopLayout ? " desktop-layout" : ""}`}>
+      {desktopLayout && (
+        <aside className={`console-sidebar console-sidebar-left${leftPanelOpen ? "" : " collapsed"}`} aria-label="Sessioni">
+          <button
+            type="button"
+            className="panel-toggle"
+            aria-expanded={leftPanelOpen}
+            aria-label={leftPanelOpen ? "Comprimi pannello sessioni" : "Espandi pannello sessioni"}
+            onClick={() => setLeftPanelOpen((value) => !value)}
+          >
+            {leftPanelOpen ? "«" : "»"}
+          </button>
+          {leftPanelOpen ? (
+            <>
+              <strong className="panel-title">{translations[readLanguage()].sessions}</strong>
+              <SessionSwitcherList
+                sessions={switcherSessions}
+                currentId={session.id}
+                statuses={agentStatusBySession}
+                onPick={(item) => { if (item.id !== session.id) onSwitch(item); }}
+              />
+            </>
+          ) : (
+            <div className="panel-collapsed-icons">
+              {switcherSessions.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  className={`panel-mini-session${item.id === session.id ? " current" : ""}`}
+                  title={item.name}
+                  aria-label={item.name}
+                  onClick={() => { if (item.id !== session.id) onSwitch(item); }}
+                >
+                  {agentStatusBySession[item.id] ? AGENT_STATE_ICON[agentStatusBySession[item.id].state] : item.name.slice(0, 1).toUpperCase()}
+                </button>
+              ))}
+            </div>
+          )}
+        </aside>
+      )}
       <header className="console-header">
         <button className="icon-button" onClick={onBack} aria-label="Indietro">‹</button>
         <div className="session-header-copy">
@@ -8771,78 +9230,27 @@ function Console({
           onOpenList={() => setLoadSwitcherSessions(true)}
           onSelect={onSwitch}
         />
-        <button
-          type="button"
-          className="icon-button session-switcher-toggle"
-          onClick={() => setShowSwitcher(true)}
-          aria-label="Cambia sessione"
-          aria-haspopup="true"
-          aria-expanded={showSwitcher}
-        >
-          ☰
-        </button>
-        <DiskSpaceAlert state={diskSpace.state} onRefresh={diskSpace.refresh} readOnly={identity.role === "viewer"} compact />
-        <CpuLoadAlert state={cpuLoad.state} onRefresh={cpuLoad.refresh} readOnly={identity.role === "viewer"} compact />
+        {!desktopLayout && (
+          <button
+            type="button"
+            className="icon-button session-switcher-toggle"
+            onClick={() => setShowSwitcher(true)}
+            aria-label="Cambia sessione"
+            aria-haspopup="true"
+            aria-expanded={showSwitcher}
+          >
+            ☰
+          </button>
+        )}
+        {!desktopLayout && <DiskSpaceAlert state={diskSpace.state} onRefresh={diskSpace.refresh} readOnly={identity.role === "viewer"} compact />}
+        {!desktopLayout && <CpuLoadAlert state={cpuLoad.state} onRefresh={cpuLoad.refresh} readOnly={identity.role === "viewer"} compact />}
       </header>
       {isYoloSession(session) && (
         <div className="yolo-strip" role="status">
           {translations[readLanguage()].yoloStrip}
         </div>
       )}
-      {agenticStatus && (ownStatus || ownProviderLimit) && (
-        <section className="agent-info-bar" aria-label="Stato agente">
-          <div className="agent-info-primary">
-            {ownStatus && (
-              <span className="agent-info-state" title={`${ownStatus.provider}: ${ownStatus.detail}`}>
-                <i className={`agent-state ${ownStatus.state}`}>{AGENT_STATE_ICON[ownStatus.state]}</i>
-                {getAgentStateLegend().find(([st]) => st === ownStatus.state)?.[1] ?? ownStatus.detail}
-              </span>
-            )}
-            {isYoloSession(session) && (
-              <span className="yolo-badge" title={translations[readLanguage()].yoloTitle}>
-                {yoloLabel()}
-              </span>
-            )}
-            {ownStatus?.context_used_percent != null && (
-              <span
-                className="context-badge"
-                style={{
-                  borderColor: rateLimitColor(ownStatus.context_used_percent),
-                  color: rateLimitColor(ownStatus.context_used_percent),
-                }}
-                title="Finestra di contesto utilizzata"
-              >
-                <small className="context-label">CTX</small>
-                <strong>{Math.round(ownStatus.context_used_percent)}%</strong>
-              </span>
-            )}
-          </div>
-          {ownProviderLimit?.available && ownProviderLimit.windows.length > 0 && (
-            <div className="agent-info-limits">
-              {ownProviderLimit.windows.map((window) => (
-                <div
-                  key={window.label}
-                  className="agent-limit-card"
-                  title={rateLimitWindowDescription(window) ?? undefined}
-                >
-                  <div className="agent-limit-header">
-                    <span className="agent-limit-label">{window.label}</span>
-                    <strong
-                      className="agent-limit-value"
-                      style={{ color: rateLimitColor(window.used_percent) }}
-                    >
-                      {window.used_percent === null ? "n/d" : `${Math.round(window.used_percent)}%`}
-                    </strong>
-                  </div>
-                  {formatRateLimitReset(window.resets_at) && (
-                    <small className="agent-info-reset">reset {formatRateLimitReset(window.resets_at)}</small>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+      {!desktopLayout && agentInfoNode}
       {showSwitcher && (
         <div
           className="modal-backdrop switcher-backdrop"
@@ -8856,40 +9264,15 @@ function Console({
               <strong>{translations[readLanguage()].sessions}</strong>
               <button className="modal-close" onClick={() => setShowSwitcher(false)} aria-label={translations[readLanguage()].close}>×</button>
             </header>
-            <div className="session-switcher-list">
-              {switcherSessions.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  className={`session-switcher-item ${item.id === session.id ? "current" : ""}`}
-                  onClick={() => {
-                    setShowSwitcher(false);
-                    if (item.id !== session.id) onSwitch(item);
-                  }}
-                >
-                  <span className="session-copy">
-                    <strong>
-                      {item.name}
-                      {agentStatusBySession[item.id] && (
-                        <span
-                          className={`agent-state ${agentStatusBySession[item.id].state}`}
-                          title={`${agentStatusBySession[item.id].provider}: ${agentStatusBySession[item.id].detail}`}
-                        >
-                          {AGENT_STATE_ICON[agentStatusBySession[item.id].state]}
-                        </span>
-                      )}
-                      {isYoloSession(item) && (
-                        <span className="yolo-pill compact" title={translations[readLanguage()].yoloTitle}>
-                          {yoloLabel()}
-                        </span>
-                      )}
-                    </strong>
-                    <small>{item.current_command}</small>
-                  </span>
-                </button>
-              ))}
-              {switcherSessions.length === 0 && <p className="empty">{translations[readLanguage()].noSessions}</p>}
-            </div>
+            <SessionSwitcherList
+              sessions={switcherSessions}
+              currentId={session.id}
+              statuses={agentStatusBySession}
+              onPick={(item) => {
+                setShowSwitcher(false);
+                if (item.id !== session.id) onSwitch(item);
+              }}
+            />
           </section>
         </div>
       )}
@@ -9150,17 +9533,7 @@ function Console({
             ))}
           </div>
         )}
-        {identity.role !== "viewer" && <Dictation
-          disabled={sending || uploading || connection === "closed"}
-          onBusy={setDictationBusy}
-          sentRevision={sentRevision}
-          onTranscript={(text) => {
-            const next = draftRef.current ? `${draftRef.current}\n${text}` : text;
-            if (next.length > 65536) return false;
-            onDraftChange(next);
-            return true;
-          }}
-        />}
+        {!desktopLayout && identity.role !== "viewer" && dictationNode}
         <textarea
           value={draft}
           onChange={(event) => onDraftChange(event.target.value)}
@@ -9177,274 +9550,7 @@ function Console({
           accept=".csv,.json,.md,.markdown,.mp3,.m4a,.opus,.ogg,.mp4,.pdf,.txt,.xml,audio/mpeg,audio/mp4,audio/x-m4a,audio/ogg,audio/opus,video/mp4,image/jpeg,image/png,image/webp"
           onChange={(event) => void selectFiles(event.target.files)}
         />
-        {showSpecialKeys && (
-          <div className="special-actions" aria-label={translations[readLanguage()].specialFunctions}>
-            <div className="special-section">
-              <button
-                type="button"
-                className="special-section-toggle"
-                aria-expanded={showToolsActions}
-                onClick={() => setShowToolsActions((value) => !value)}
-              >
-                <span className="special-section-title">{translations[readLanguage()].toolsAndActions}</span>
-                <svg
-                  className={`special-chevron ${showToolsActions ? "expanded" : ""}`}
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-              {showToolsActions && (
-                <div className="special-grid">
-                  <button
-                    disabled={connection === "closed"}
-                    type="button"
-                    onClick={() => setDirectoryState("open")}
-                  >
-                    <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                    </svg>
-                    <span>{translations[readLanguage()].directoryContentBtn}</span>
-                  </button>
-                  <button
-                    disabled={connection === "closed"}
-                    type="button"
-                    onClick={() => setShowArtifacts(true)}
-                  >
-                    <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                      <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                      <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                      <line x1="12" y1="22.08" x2="12" y2="12" />
-                    </svg>
-                    <span>{translations[readLanguage()].artifactsBtn}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowFavorites(true)}
-                  >
-                    <span className="action-icon-sm" aria-hidden="true">★</span>
-                    <span>{translations[readLanguage()].favorites}</span>
-                  </button>
-                  <button
-                    disabled={connection === "closed" || sendingArtifactPrompt}
-                    type="button"
-                    onClick={() => void sendArtifactInstructions()}
-                  >
-                    <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <polyline points="17 8 12 3 7 8" />
-                      <line x1="12" y1="3" x2="12" y2="15" />
-                    </svg>
-                    <span>{sendingArtifactPrompt ? translations[readLanguage()].sendingInstructions : translations[readLanguage()].deliverArtifactBtn}</span>
-                  </button>
-                  {agenticStatus && (
-                    <>
-                      <button
-                        disabled={connection === "closed" || sendingArchiveSummaryPrompt}
-                        type="button"
-                        onClick={() => void sendArchiveSummaryInstructions()}
-                      >
-                        <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                          <polyline points="14 2 14 8 20 8" />
-                          <line x1="16" y1="13" x2="8" y2="13" />
-                          <line x1="16" y1="17" x2="8" y2="17" />
-                          <polyline points="10 9 9 9 8 9" />
-                        </svg>
-                        <span>{sendingArchiveSummaryPrompt ? "Invio richiesta…" : "Prepara riepilogo archivio"}</span>
-                      </button>
-                      <button
-                        disabled={connection === "closed" || compacting || clearing || changingModel}
-                        type="button"
-                        className="command"
-                        onClick={() => void runCompact()}
-                      >
-                        <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                          <polyline points="4 14 10 14 10 20" />
-                          <polyline points="20 10 14 10 14 4" />
-                          <line x1="14" y1="10" x2="21" y2="3" />
-                          <line x1="3" y1="21" x2="10" y2="14" />
-                        </svg>
-                        <span>{compacting ? "Compact…" : "Compact"}</span>
-                      </button>
-                      <button
-                        disabled={connection === "closed" || compacting || clearing || changingModel}
-                        type="button"
-                        className="command"
-                        onClick={() => void runClear()}
-                      >
-                        <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                          <polyline points="3 6 5 6 21 6" />
-                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                        </svg>
-                        <span>{clearing ? "Clear…" : "Clear"}</span>
-                      </button>
-                      <button
-                        disabled={connection === "closed" || compacting || clearing || changingModel}
-                        type="button"
-                        className="command"
-                        onClick={() => void runModel()}
-                      >
-                        <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                          <rect x="4" y="4" width="16" height="16" rx="2" />
-                          <rect x="9" y="9" width="6" height="6" />
-                          <line x1="9" y1="1" x2="9" y2="4" />
-                          <line x1="15" y1="1" x2="15" y2="4" />
-                          <line x1="9" y1="20" x2="9" y2="23" />
-                          <line x1="15" y1="20" x2="15" y2="23" />
-                          <line x1="20" y1="9" x2="23" y2="9" />
-                          <line x1="20" y1="14" x2="23" y2="14" />
-                          <line x1="1" y1="9" x2="4" y2="9" />
-                          <line x1="1" y1="14" x2="4" y2="14" />
-                        </svg>
-                        <span>{changingModel ? "Model…" : "Model"}</span>
-                      </button>
-                    </>
-                  )}
-                  {(session.current_command.toLowerCase().includes("claude")
-                    || /agy|antigravity/i.test(session.current_command)) && (
-                    <button
-                      disabled={connection === "closed"}
-                      type="button"
-                      className="command"
-                      onClick={() => void pressSpecialKey("Shift-Tab")}
-                    >
-                      <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                      </svg>
-                      <span>{/agy|antigravity/i.test(session.current_command) ? "AGY" : "Claude"} · {translations[readLanguage()].changePermissions}</span>
-                    </button>
-                  )}
-                  {session.current_command.toLowerCase().includes("codex") && (
-                    <button
-                      disabled={connection === "closed"}
-                      type="button"
-                      className="command"
-                      onClick={() => void openCodexPermissions()}
-                    >
-                      <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                      </svg>
-                      <span>Codex · {translations[readLanguage()].permissions}</span>
-                    </button>
-                  )}
-                  {panes.length > 1 && (
-                    <button
-                      disabled={connection === "closed" || closingPane || !paneId}
-                      type="button"
-                      className="danger"
-                      onClick={() => void closePane()}
-                    >
-                      <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <line x1="18" y1="6" x2="6" y2="18" />
-                        <line x1="6" y1="6" x2="18" y2="18" />
-                      </svg>
-                      <span>{closingPane ? translations[readLanguage()].closingPane : translations[readLanguage()].closePane}</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="special-section">
-              <span className="special-section-title">{translations[readLanguage()].terminalKeys}</span>
-              <div className="special-keys-grid">
-                <button
-                  disabled={connection === "closed"}
-                  type="button"
-                  aria-label="Up"
-                  title="Up (↑)"
-                  onClick={() => void pressSpecialKey("Up")}
-                >
-                  <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <line x1="12" y1="19" x2="12" y2="5" />
-                    <polyline points="5 12 12 5 19 12" />
-                  </svg>
-                </button>
-                <button
-                  disabled={connection === "closed"}
-                  type="button"
-                  aria-label="Down"
-                  title="Down (↓)"
-                  onClick={() => void pressSpecialKey("Down")}
-                >
-                  <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <polyline points="19 12 12 19 5 12" />
-                  </svg>
-                </button>
-                <button
-                  disabled={connection === "closed"}
-                  type="button"
-                  aria-label="Left"
-                  title="Left (←)"
-                  onClick={() => void pressSpecialKey("Left")}
-                >
-                  <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <line x1="19" y1="12" x2="5" y2="12" />
-                    <polyline points="12 19 5 12 12 5" />
-                  </svg>
-                </button>
-                <button
-                  disabled={connection === "closed"}
-                  type="button"
-                  aria-label="Right"
-                  title="Right (→)"
-                  onClick={() => void pressSpecialKey("Right")}
-                >
-                  <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                    <polyline points="12 5 19 12 12 19" />
-                  </svg>
-                </button>
-                {outputMode === "terminal" && (
-                  <button
-                    disabled={connection === "closed"}
-                    type="button"
-                    aria-label="Vai in fondo (Ctrl+End)"
-                    title="Torna in fondo alla cronologia del pane (Ctrl+End)"
-                    onClick={() => void pressSpecialKey("C-End")}
-                  >
-                    <svg className="action-icon-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                      <line x1="12" y1="3" x2="12" y2="17" />
-                      <polyline points="6 11 12 17 18 11" />
-                      <line x1="5" y1="21" x2="19" y2="21" />
-                    </svg>
-                  </button>
-                )}
-                <button
-                  disabled={connection === "closed"}
-                  type="button"
-                  aria-label="Tab"
-                  title="Tab"
-                  onClick={() => void pressSpecialKey("Tab")}
-                >
-                  Tab
-                </button>
-                <button
-                  disabled={connection === "closed"}
-                  type="button"
-                  aria-label="Escape"
-                  title="Escape"
-                  onClick={() => void pressSpecialKey("Escape")}
-                >
-                  Esc
-                </button>
-                <button
-                  disabled={connection === "closed"}
-                  type="button"
-                  className="danger"
-                  aria-label="Ctrl-C"
-                  title="Ctrl-C (Interrompi)"
-                  onClick={() => void pressSpecialKey("C-c")}
-                >
-                  Ctrl-C
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {!desktopLayout && showSpecialKeys && specialActionsNode}
         {inlinePreviewTrayAvailable && <PreviewTrayOutlet />}
         {directoryState !== "closed" && (
           <DirectoryModal
@@ -9471,24 +9577,27 @@ function Console({
           />
         )}
         <div className="actions">
-          <button
-            type="button"
-            className={`secondary special-toggle${showSpecialKeys ? " active" : ""}`}
-            disabled={connection === "closed"}
-            aria-expanded={showSpecialKeys}
-            aria-label={translations[readLanguage()].specialFunctions}
-            onClick={() => {
-              setShowSpecialKeys((value) => {
-                if (!value) setShowToolsActions(false);
-                return !value;
-              });
-            }}
-          >
-            <svg className="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-          </button>
+          {desktopLayout && identity.role !== "viewer" && dictationNode}
+          {!desktopLayout && (
+            <button
+              type="button"
+              className={`secondary special-toggle${showSpecialKeys ? " active" : ""}`}
+              disabled={connection === "closed"}
+              aria-expanded={showSpecialKeys}
+              aria-label={translations[readLanguage()].specialFunctions}
+              onClick={() => {
+                setShowSpecialKeys((value) => {
+                  if (!value) setShowToolsActions(false);
+                  return !value;
+                });
+              }}
+            >
+              <svg className="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
+          )}
           <button
             type="button"
             className="secondary attach-button"
@@ -9516,6 +9625,7 @@ function Console({
           </button>
           <button
             type="submit"
+            title={desktopLayout ? translations[readLanguage()].textNoEnterHint : undefined}
             disabled={
               connection === "closed"
               || (!draft && attachments.length === 0)
@@ -9529,8 +9639,30 @@ function Console({
         </div>
         {controlError && <small className="attachment-error">{controlError}</small>}
         {attachmentError && <small className="attachment-error">{attachmentError}</small>}
-        <small>{translations[readLanguage()].textNoEnterHint}</small>
+        {!desktopLayout && <small>{translations[readLanguage()].textNoEnterHint}</small>}
       </form>
+      {desktopLayout && (
+        <aside className={`console-sidebar console-sidebar-right${rightPanelOpen ? "" : " collapsed"}`} aria-label="Dettagli">
+          <button
+            type="button"
+            className="panel-toggle"
+            aria-expanded={rightPanelOpen}
+            aria-label={rightPanelOpen ? "Comprimi pannello dettagli" : "Espandi pannello dettagli"}
+            onClick={() => setRightPanelOpen((value) => !value)}
+          >
+            {rightPanelOpen ? "»" : "«"}
+          </button>
+          {rightPanelOpen && (
+            <div className="panel-body">
+              <strong className="panel-title">Dettagli</strong>
+              {agentInfoNode}
+              <DiskSpaceAlert state={diskSpace.state} onRefresh={diskSpace.refresh} readOnly={identity.role === "viewer"} compact />
+              <CpuLoadAlert state={cpuLoad.state} onRefresh={cpuLoad.refresh} readOnly={identity.role === "viewer"} compact />
+              {specialActionsNode}
+            </div>
+          )}
+        </aside>
+      )}
     </main>
   );
 }
