@@ -1,7 +1,7 @@
 import { RecoverableSession, listRecovery, restoreRecovery, dismissRecovery } from "./api";
 import { StorageInventoryPanel } from "./StorageInventoryPanel";
 import { Dictation } from "./Dictation";
-import { FormEvent, ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, ReactNode, TextareaHTMLAttributes, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
 import {
@@ -134,6 +134,44 @@ function useOnlineStatus(): boolean {
     };
   }, []);
   return online;
+}
+
+function ExpandableTextarea({ expanded, onExpandedChange, className, ...props }: {
+  expanded: boolean;
+  onExpandedChange: (value: boolean) => void;
+} & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const label = expanded ? "Riduci campo prompt" : "Espandi campo prompt";
+  return (
+    <div className={`expandable-textarea${expanded ? " expanded" : ""}`}>
+      <textarea
+        {...props}
+        className={className}
+        onKeyDown={(event) => {
+          props.onKeyDown?.(event);
+          if (event.key === "Escape" && expanded) {
+            // Riduce soltanto il campo: niente chiusura dello schermo intero.
+            event.preventDefault();
+            event.nativeEvent.stopPropagation();
+            onExpandedChange(false);
+          }
+        }}
+      />
+      <button
+        type="button"
+        className="textarea-expand-toggle"
+        aria-label={label}
+        aria-expanded={expanded}
+        title={label}
+        onClick={() => onExpandedChange(!expanded)}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          {expanded
+            ? <path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6M3 3l6 6m12-6-6 6M3 21l6-6m12 6-6-6" />
+            : <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M3 3l6 6m12-6-6 6M3 21l6-6m12 6-6-6" />}
+        </svg>
+      </button>
+    </div>
+  );
 }
 
 function useMediaQuery(query: string): boolean {
@@ -7929,6 +7967,7 @@ function Console({
   const [uploading, setUploading] = useState(false);
   const [dictationBusy, setDictationBusy] = useState(false);
   const [sentRevision, setSentRevision] = useState(0);
+  const [promptExpanded, setPromptExpanded] = useState(false);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const [deletingAttachmentId, setDeletingAttachmentId] = useState("");
@@ -8664,6 +8703,7 @@ function Console({
       );
       onDraftChange("");
       setSentRevision((value) => value + 1);
+      setPromptExpanded(false);
       setAttachments([]);
       setControlError("");
     } catch (value) {
@@ -9167,7 +9207,7 @@ function Console({
   );
 
   return (
-    <main className={`console ${fullscreenOutput ? "fullscreen-console" : ""}${isYoloSession(session) ? " yolo" : ""}${desktopLayout ? " desktop-layout" : ""}`}>
+    <main className={`console ${fullscreenOutput ? "fullscreen-console" : ""}${isYoloSession(session) ? " yolo" : ""}${desktop ? " desktop" : ""}${desktopLayout ? " desktop-layout" : ""}`}>
       {desktopLayout && (
         <aside className={`console-sidebar console-sidebar-left${leftPanelOpen ? "" : " collapsed"}`} aria-label="Sessioni">
           <button
@@ -9533,15 +9573,28 @@ function Console({
             ))}
           </div>
         )}
-        {!desktopLayout && identity.role !== "viewer" && dictationNode}
-        <textarea
-          value={draft}
-          onChange={(event) => onDraftChange(event.target.value)}
-          placeholder={translations[readLanguage()].promptPlaceholder}
-          rows={3}
-          maxLength={65536}
-          disabled={connection === "closed"}
-        />
+        {!desktop && identity.role !== "viewer" && dictationNode}
+        {desktop ? (
+          <ExpandableTextarea
+            expanded={promptExpanded}
+            onExpandedChange={setPromptExpanded}
+            value={draft}
+            onChange={(event) => onDraftChange(event.target.value)}
+            placeholder={translations[readLanguage()].promptPlaceholder}
+            rows={2}
+            maxLength={65536}
+            disabled={connection === "closed"}
+          />
+        ) : (
+          <textarea
+            value={draft}
+            onChange={(event) => onDraftChange(event.target.value)}
+            placeholder={translations[readLanguage()].promptPlaceholder}
+            rows={3}
+            maxLength={65536}
+            disabled={connection === "closed"}
+          />
+        )}
         <input
           ref={fileInputRef}
           className="file-input"
@@ -9577,7 +9630,7 @@ function Console({
           />
         )}
         <div className="actions">
-          {desktopLayout && identity.role !== "viewer" && dictationNode}
+          {desktop && identity.role !== "viewer" && dictationNode}
           {!desktopLayout && (
             <button
               type="button"
@@ -9625,7 +9678,7 @@ function Console({
           </button>
           <button
             type="submit"
-            title={desktopLayout ? translations[readLanguage()].textNoEnterHint : undefined}
+            title={desktop ? translations[readLanguage()].textNoEnterHint : undefined}
             disabled={
               connection === "closed"
               || (!draft && attachments.length === 0)
@@ -9639,7 +9692,7 @@ function Console({
         </div>
         {controlError && <small className="attachment-error">{controlError}</small>}
         {attachmentError && <small className="attachment-error">{attachmentError}</small>}
-        {!desktopLayout && <small>{translations[readLanguage()].textNoEnterHint}</small>}
+        {!desktop && <small>{translations[readLanguage()].textNoEnterHint}</small>}
       </form>
       {desktopLayout && (
         <aside className={`console-sidebar console-sidebar-right${rightPanelOpen ? "" : " collapsed"}`} aria-label="Dettagli">

@@ -1295,17 +1295,26 @@ textarea:focus { border-color: #70b184; box-shadow: 0 0 0 3px #70b18420; }
   .console-sidebar-right .special-keys-grid button { white-space: nowrap; }
 
   /* colonna centrale compatta */
-  .console.desktop-layout .console-header { display: flex; align-items: center; gap: 10px; padding: 6px 12px; }
-  .console.desktop-layout .console-header .session-header-copy { flex: 1 1 auto; display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
-  .console.desktop-layout .console-header .session-header-copy > small { flex: 0 1 auto; }
-  .console.desktop-layout .recent-sessions { flex: 0 1 auto; margin-left: auto; }
-  .console.desktop-layout .output-label { padding: 0 4px 4px; }
-  .console.desktop-layout .composer textarea { resize: vertical; }
-  .console.desktop-layout .composer > small.attachment-error { margin-top: 4px; }
-  .console.desktop-layout .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
-  .console.desktop-layout .actions .dictation { margin: 0; flex: 0 1 auto; }
-  .console.desktop-layout .actions .dictation button { min-height: 44px; }
-  .console.desktop-layout .actions > button { min-height: 44px; }
-  .console.desktop-layout .actions > button.secondary { flex: 0 0 44px; width: 44px; padding: 0; }
-  .console.desktop-layout .actions > button[type="submit"] { margin-left: auto; padding: 0 22px; }
+  .console.desktop .console-header { display: flex; align-items: center; gap: 10px; padding: 6px 12px; }
+  .console.desktop .console-header .session-header-copy { flex: 1 1 auto; display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
+  .console.desktop .console-header .session-header-copy > small { flex: 0 1 auto; }
+  .console.desktop .recent-sessions { flex: 0 1 auto; margin-left: auto; }
+  .console.desktop .output-label { padding: 0 4px 4px; }
+  .console.desktop .expandable-textarea { position: relative; }
+  .console.desktop .expandable-textarea textarea { display: block; padding-right: 40px; }
+  .console.desktop .expandable-textarea.expanded textarea { height: min(45dvh, 420px); }
+  .console.desktop .textarea-expand-toggle {
+    position: absolute; top: 5px; right: 6px; width: 28px; min-height: 28px; height: 28px; padding: 0;
+    display: grid; place-items: center; border: 1px solid #344b3b; border-radius: 8px;
+    background: #101713; color: #91a397; line-height: 1;
+  }
+  .console.desktop .textarea-expand-toggle:hover { background: #1b2820; color: #9be5b3; }
+  .console.desktop .textarea-expand-toggle svg { width: 16px; height: 16px; }
+  .console.desktop .composer > small.attachment-error { margin-top: 4px; }
+  .console.desktop .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+  .console.desktop .actions .dictation { margin: 0; flex: 0 1 auto; }
+  .console.desktop .actions .dictation button { min-height: 44px; }
+  .console.desktop .actions > button { min-height: 44px; }
+  .console.desktop .actions > button.secondary { flex: 0 0 44px; width: 44px; padding: 0; }
+  .console.desktop .actions > button[type="submit"] { margin-left: auto; padding: 0 22px; }
 }
