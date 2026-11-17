@@ -286,8 +286,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Scarica i documenti dai messaggi",
-  description: "I percorsi di PDF, documenti Word e altri file scaricabili nei messaggi diventano cliccabili. Un tocco avvia il download; Markdown, immagini, audio e video continuano ad aprirsi in anteprima.",
+  title: "Recupero sessioni più affidabile",
+  description: "Il registro conserva l’ultima directory valida anche quando tmux non riesce più a leggerla durante un’interruzione. Una lettura vuota non blocca più la ripresa della sessione.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {

@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -22,7 +23,14 @@ class RecoveryService:
             for values in observations:
                 key = (values["session_id"], values["incarnation"])
                 row = by_key.get(key)
+                directory = values.get("directory")
+                has_directory = isinstance(directory, str) and Path(directory).is_absolute()
                 if row is None:
+                    # tmux may lose the pane cwd while its process is exiting.
+                    # Wait for a usable observation rather than promise a recovery
+                    # with an empty or relative path (resolved in the backend cwd).
+                    if not has_directory:
+                        continue
                     row = RecoverableSession(id=str(uuid4()), **values,
                                              last_seen_at=datetime.now(UTC), alive=True)
                     session.add(row)
@@ -30,6 +38,8 @@ class RecoveryService:
                     if row.profile != values["profile"]:
                         row.provider_session_id = None
                     for name, value in values.items():
+                        if name == "directory" and not has_directory:
+                            continue
                         # A transient collector failure must not erase a known resume id.
                         if value is not None:
                             setattr(row, name, value)

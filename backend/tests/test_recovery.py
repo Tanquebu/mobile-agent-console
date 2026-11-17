@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
@@ -58,6 +59,38 @@ def test_disappearance_restart_restore_and_dismiss(tmp_path):
     assert client.request("DELETE", f'/api/v1/recovery/{dead["id"]}',
                           json={"confirmed": True}, headers=headers).status_code == 204
     assert entries(client) == []
+
+
+@pytest.mark.parametrize("missing_directory", ["", None, "relative/path"])
+def test_missing_directory_preserves_last_valid_path_for_restore(tmp_path, missing_directory):
+    client, fake, headers, _ = setup(tmp_path)
+    live = entries(client)[0]
+    # A real cwd change must still be recorded before the terminal exits.
+    directory = tmp_path / "working"
+    directory.mkdir()
+    fake.directory = str(directory)
+    assert entries(client)[0]["directory"] == str(directory)
+    fake.directory = missing_directory
+    observed = entries(client)[0]
+    assert observed["id"] == live["id"]
+    assert observed["alive"]
+    assert observed["directory"] == str(directory)
+    fake.sessions.clear()
+    dead = entries(client)[0]
+    assert not dead["alive"]
+    response = client.post(f'/api/v1/recovery/{dead["id"]}/restore',
+                           json={"confirmed": True}, headers=headers)
+    assert response.status_code == 201, response.text
+    assert fake.created[-1] == ("demo", str(directory), "shell", True)
+
+
+@pytest.mark.parametrize("missing_directory", ["", None, "relative/path"])
+def test_first_observation_waits_for_valid_directory(tmp_path, missing_directory):
+    client, fake, _, _ = setup(tmp_path)
+    fake.directory = missing_directory
+    assert entries(client) == []
+    fake.directory = str(tmp_path)
+    assert entries(client)[0]["directory"] == str(tmp_path)
 
 
 def test_explicit_closure_and_archive_are_not_recoverable(tmp_path):
