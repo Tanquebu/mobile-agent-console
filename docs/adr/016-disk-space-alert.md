@@ -44,3 +44,12 @@ Console. Il dato scaduto resta visibile e viene segnalato come non aggiornato.
   quindi il guasto non si traduce in silenzio.
 - Nessuna notifica push: l'alert è visibile solo aprendo la PWA. Il
   `push_service` esistente è il punto di estensione se servirà.
+
+## Aggiornamento — novembre 2026
+
+La card resta visibile anche sotto le soglie di allarme: una pulizia del disco
+non deve far sparire il monitoraggio. Dashboard e console, su mobile e desktop,
+mostrano tutti i filesystem configurati con stile neutro in condizioni normali
+e rosso in presenza di un allarme. I dati scaduti rimangono visibili, con
+l’indicazione della data anche nella vista compatta. Il pulsante di refresh
+resta disponibile secondo i permessi e la configurazione esistenti.

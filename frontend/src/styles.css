@@ -177,6 +177,8 @@ h1 { margin: 3px 0 0; font-size: 2rem; letter-spacing: -.04em; }
 .disk-alert strong { flex-basis: 100%; color: #ffcfc8; }
 .disk-alert span { flex-basis: 100%; }
 .disk-alert small { flex-basis: 100%; color: #c98f86; font-size: .68rem; }
+.disk-alert.healthy { border-color: #3a5142; background: #1b2820; color: #d2e3d7; }
+.disk-alert.healthy strong { color: #9be5b3; }
 .disk-alert.stale { border-color: #6b5a26; background: #2b2412; color: #f3d98b; }
 .disk-alert.compact { margin: 0 14px 8px; padding: 6px 10px; font-size: .72rem; }
 .console-header .disk-alert { grid-column: 1 / -1; margin: 0; }

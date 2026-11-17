@@ -286,8 +286,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Recupero sessioni più affidabile",
-  description: "Il registro conserva l’ultima directory valida anche quando tmux non riesce più a leggerla durante un’interruzione. Una lettura vuota non blocca più la ripresa della sessione.",
+  title: "Spazio disco sempre visibile",
+  description: "Dashboard e console mostrano lo spazio libero anche dopo una pulizia del disco, su mobile e desktop. La card segnala lo spazio in esaurimento e le misure non aggiornate e consente di richiedere un nuovo controllo.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -3912,26 +3912,18 @@ function DiskSpaceAlert({ state, compact = false, onRefresh, readOnly }: {
 }) {
   if (!state) return null;
   const alerting = state.filesystems.filter((item) => item.alert);
-  if (alerting.length === 0 && !state.stale) return null;
   const threshold = [
     `sotto ${formatSize(state.min_free_bytes)} liberi`,
     state.max_used_percent === null ? null : `oltre ${state.max_used_percent}% usato`,
   ].filter(Boolean).join(" o ");
   const title = `Soglia: ${threshold}. Rilevato ${formatDate(state.collected_at)}.`;
-  if (alerting.length === 0) {
-    return (
-      <div className={`disk-alert stale ${compact ? "compact" : ""}`} role="status" title={title}>
-        Spazio disco non verificato dall'ultimo controllo orario ({formatDate(state.collected_at)})
-        <ResourceRefreshButton resource="disk" onRefresh={onRefresh} readOnly={readOnly} />
-      </div>
-    );
-  }
+  const warning = alerting.length > 0;
   return (
-    <div className={`disk-alert ${compact ? "compact" : ""}`} role="alert" title={title}>
-      <strong>Spazio disco in esaurimento</strong>
+    <div className={`disk-alert ${warning ? "" : state.stale ? "stale" : "healthy"} ${compact ? "compact" : ""}`} role={warning ? "alert" : "status"} title={title}>
+      <strong>{warning ? "Spazio disco in esaurimento" : "Spazio libero su disco"}</strong>
       <ResourceRefreshButton resource="disk" onRefresh={onRefresh} readOnly={readOnly} />
-      {alerting.map((item) => <span key={item.label}>{diskSpaceItemText(item)}</span>)}
-      {state.stale && !compact && <small>Dato non aggiornato: {formatDate(state.collected_at)}</small>}
+      {state.filesystems.map((item) => <span key={item.label}>{diskSpaceItemText(item)}</span>)}
+      {state.stale && <small>Dato non aggiornato: {formatDate(state.collected_at)}</small>}
     </div>
   );
 }
