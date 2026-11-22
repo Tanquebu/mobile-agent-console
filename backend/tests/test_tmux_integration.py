@@ -159,8 +159,10 @@ async def test_real_tmux_classifies_service_sessions_by_all_panes(real_tmux, tmp
         socket_file=str(tmp_path / "tmux.sock"),
         recovery_service_command_pattern=r'^"?bash .*/job-[[:alnum:]]+[.]sh"?$',
     )
-    await service._run("new-session", "-d", "-s", "automated", command)
     await service.create_session("main", str(tmp_path))
+    # The test container account has nologin as its shell.
+    await service._run("set-option", "-g", "default-shell", "/bin/bash")
+    await service._run("new-session", "-d", "-s", "automated", command)
     sessions = {item.name: item for item in await service.list_sessions()}
     manual_target = f'${sessions["main"].id}'
     await service._run("new-window", "-t", manual_target, command)
