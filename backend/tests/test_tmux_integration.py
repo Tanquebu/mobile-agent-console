@@ -63,10 +63,11 @@ async def test_real_tmux_session_lifecycle_and_separate_enter(real_tmux, tmp_pat
     workspace = tmp_path / "workspace"
     workspace.mkdir()
 
-    await real_tmux.create_session("Gate M1 Test", str(workspace))
+    created_id = await real_tmux.create_session("Gate M1 Test", str(workspace))
     sessions = await real_tmux.list_sessions()
     assert len(sessions) == 1
     session = sessions[0]
+    assert session.id == created_id
     assert session.name == "Gate M1 Test"
     assert session.id.isdigit()
     assert await real_tmux.pane_path(session.id) == str(workspace.resolve())

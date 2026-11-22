@@ -78,6 +78,7 @@ from .schemas import (
     ResizePaneInput,
     RestoreItemView,
     RestoreResult,
+    RestoredSession,
     ScrollInput,
     SessionList,
     SessionView,
@@ -657,33 +658,23 @@ def create_app(
         except Exception:
             logger.exception("Unable to clean up artifacts for session %s", session_id)
 
-    async def _prepare_artifacts_folder(session_name: str) -> None:
+    async def _prepare_artifacts_folder(session_id: str) -> None:
         # Best-effort: la creazione della sessione non deve fallire se non è
         # possibile predisporre la cartella di consegna. L'istruzione viene
         # inviata solo su azione esplicita, per non disturbare l'onboarding dei CLI.
         try:
-            items = await gateway.list_sessions()
-            created = next((item for item in items if item.name == session_name), None)
-            if created is None:
-                return
-            await asyncio.to_thread(artifacts.ensure_session_dir, created.id)
+            await asyncio.to_thread(artifacts.ensure_session_dir, session_id)
         except Exception:
-            logger.exception("Unable to prepare artifacts folder for session %s", session_name)
+            logger.exception("Unable to prepare artifacts folder for session %s", session_id)
 
-    async def _record_created_profile(session_name: str, profile: str) -> None:
+    async def _record_created_profile(session_id: str, profile: str) -> None:
         # Best-effort: il tracciamento del profilo (in particolare yolo) non
-        # deve far fallire la creazione o il ripristino della sessione. L'id
-        # numerico tmux è noto solo dopo la creazione, quindi si risale alla
-        # sessione per nome come già fa _prepare_artifacts_folder.
+        # deve far fallire la creazione o il ripristino della sessione.
         try:
-            items = await gateway.list_sessions()
-            created = next((item for item in items if item.name == session_name), None)
-            if created is None:
-                return
-            await asyncio.to_thread(session_profiles.set, created.id, profile)
+            await asyncio.to_thread(session_profiles.set, session_id, profile)
             await _observe_sessions()
         except Exception:
-            logger.exception("Unable to record profile for session %s", session_name)
+            logger.exception("Unable to record profile for session %s", session_id)
 
     async def serialize_lifecycle():
         async with lifecycle_lock:
@@ -747,25 +738,26 @@ def create_app(
             raise HTTPException(409, "Session is still active")
         return item
 
-    @app.post("/api/v1/recovery/{entry_id}/restore", response_model=Accepted, status_code=201,
+    @app.post("/api/v1/recovery/{entry_id}/restore", response_model=RestoredSession, status_code=201,
               dependencies=[Depends(require_operator), Depends(serialize_lifecycle)])
-    async def restore_recovery(entry_id: str, payload: ConfirmedAction) -> Accepted:
+    async def restore_recovery(entry_id: str, payload: ConfirmedAction) -> RestoredSession:
         if not payload.confirmed:
             raise HTTPException(400, "Recovery requires explicit confirmation")
         item = await missing_recovery(entry_id)
         roots = [Path(root).resolve() for root in settings.allowed_roots]
         directory, _ = _resolve_within_allowed_roots(item.directory, roots)
         try:
-            await gateway.create_session(item.name, str(directory), item.profile,
-                                         resume=True, resume_id=item.provider_session_id)
+            session_id = await gateway.create_session(
+                item.name, str(directory), item.profile, resume=True, resume_id=item.provider_session_id
+            )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         except TmuxError as exc:
             raise HTTPException(409, _tmux_mutation_error(exc, "Unable to recover session")) from exc
-        await _record_created_profile(item.name, item.profile)
-        await _prepare_artifacts_folder(item.name)
+        await _record_created_profile(session_id, item.profile)
+        await _prepare_artifacts_folder(session_id)
         await asyncio.to_thread(recovery_service().delete, entry_id)
-        return Accepted()
+        return RestoredSession(session_id=session_id)
 
     @app.delete("/api/v1/recovery/{entry_id}", status_code=204,
                 dependencies=[Depends(require_operator), Depends(serialize_lifecycle)])
@@ -1452,14 +1444,14 @@ def create_app(
         roots = [Path(root).resolve() for root in settings.allowed_roots]
         directory, _ = _resolve_within_allowed_roots(payload.directory, roots)
         try:
-            await gateway.create_session(payload.name, str(directory), payload.profile)
+            session_id = await gateway.create_session(payload.name, str(directory), payload.profile)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         except TmuxError as exc:
             detail = _tmux_mutation_error(exc, "Unable to create session")
             raise HTTPException(409, detail) from exc
-        await _prepare_artifacts_folder(payload.name)
-        await _record_created_profile(payload.name, payload.profile)
+        await _prepare_artifacts_folder(session_id)
+        await _record_created_profile(session_id, payload.profile)
         return Accepted()
 
     @app.get(
@@ -1885,11 +1877,11 @@ def create_app(
 
     @app.post(
         "/api/v1/archives/{archive_id}/restore",
-        response_model=Accepted,
+        response_model=RestoredSession,
         status_code=201,
         dependencies=[Depends(require_operator), Depends(serialize_lifecycle)],
     )
-    async def restore_archive(archive_id: str, payload: ConfirmedAction) -> Accepted:
+    async def restore_archive(archive_id: str, payload: ConfirmedAction) -> RestoredSession:
         if not payload.confirmed:
             raise HTTPException(400, "Archive restore requires explicit confirmation")
         service = archive_service()
@@ -1899,7 +1891,7 @@ def create_app(
         roots = [Path(root).resolve() for root in settings.allowed_roots]
         directory, _ = _resolve_within_allowed_roots(item.directory, roots)
         try:
-            await gateway.create_session(
+            session_id = await gateway.create_session(
                 item.name,
                 str(directory),
                 item.profile,
@@ -1913,19 +1905,12 @@ def create_app(
             raise HTTPException(409, detail) from exc
         # Ripristina artefatti dalla cartella archiviata alla nuova sessione
         try:
-            new_sessions = await gateway.list_sessions()
-            new_session = next(
-                (s for s in new_sessions if s.name == item.name), None
-            )
-            if new_session:
-                await asyncio.to_thread(
-                    artifacts.restore_from_archive, archive_id, new_session.id
-                )
+            await asyncio.to_thread(artifacts.restore_from_archive, archive_id, session_id)
         except Exception:
             logger.exception("Unable to restore artifacts for archive %s", archive_id)
-        await _record_created_profile(item.name, item.profile)
+        await _record_created_profile(session_id, item.profile)
         await asyncio.to_thread(service.delete, archive_id)
-        return Accepted()
+        return RestoredSession(session_id=session_id)
 
     @app.delete(
         "/api/v1/archives/{archive_id}",
@@ -2060,18 +2045,12 @@ def create_app(
                     in {"antigravity", "antigravity_yolo", "opencode", "opencode_yolo"}
                     else "shell"
                 )
-                await gateway.create_session(saved.name, str(directory), profile)
+                session_id = await gateway.create_session(saved.name, str(directory), profile)
                 existing_names.add(saved.name)
-                await _record_created_profile(saved.name, profile)
+                await _record_created_profile(session_id, profile)
                 if saved.mode in SNAPSHOT_RESUME_COMMANDS:
-                    created = next(
-                        (item for item in await gateway.list_sessions() if item.name == saved.name),
-                        None,
-                    )
-                    if created is None:
-                        raise TmuxError("Created session is not visible")
-                    await gateway.send_text(created.id, SNAPSHOT_RESUME_COMMANDS[saved.mode])
-                    await gateway.send_key(created.id, "Enter")
+                    await gateway.send_text(session_id, SNAPSHOT_RESUME_COMMANDS[saved.mode])
+                    await gateway.send_key(session_id, "Enter")
                     status = "restored"
                     detail = f"Shell restored; {saved.mode} resume picker launched"
                 elif saved.mode == "manual":

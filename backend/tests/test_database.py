@@ -179,6 +179,7 @@ def test_database_auth_bootstrap_and_login(tmp_path: Path) -> None:
         json={"confirmed": True},
     )
     assert restored.status_code == 201
+    assert restored.json() == {"accepted": True, "session_id": next(iter(fake.sessions))}
     assert fake.created[-1] == ("demo", "/workspace", "shell", True)
     assert client.get("/api/v1/archives").json() == {"archives": []}
 

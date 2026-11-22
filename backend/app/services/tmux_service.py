@@ -169,7 +169,7 @@ class TmuxGateway(Protocol):
         profile: str = "shell",
         resume: bool = False,
         resume_id: str | None = None,
-    ) -> None: ...
+    ) -> str: ...
     async def rename_session(self, session_id: str, name: str) -> None: ...
     async def list_sessions(self) -> list[TmuxSession]: ...
     async def list_panes(self, session_id: str) -> list[TmuxPane]: ...
@@ -401,7 +401,7 @@ class TmuxService:
         profile: str = "shell",
         resume: bool = False,
         resume_id: str | None = None,
-    ) -> None:
+    ) -> str:
         session_id = self.validate_session_name(session_id)
         command = (RESUME_PROFILE_ARGV if resume else PROFILE_ARGV).get(profile)
         if command is None:
@@ -417,9 +417,14 @@ class TmuxService:
         env_args: list[str] = []
         for key, value in PROFILE_ENV.get(profile, ()):
             env_args += ["-e", f"{key}={value}"]
-        await self._run(
-            "new-session", "-d", "-s", session_id, "-c", directory, *env_args, *command
+        raw_id = await self._run(
+            "new-session", "-d", "-P", "-F", "#{session_id}",
+            "-s", session_id, "-c", directory, *env_args, *command,
         )
+        target = raw_id.decode(errors="replace").strip()
+        if not target.startswith("$") or not TARGET_ID.fullmatch(target[1:]):
+            raise TmuxError("Unable to read the new session id")
+        return target[1:]
 
     async def rename_session(self, session_id: str, name: str) -> None:
         target = self.validate_target(session_id)

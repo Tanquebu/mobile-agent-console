@@ -64,6 +64,7 @@ def test_disappearance_restart_restore_and_dismiss(tmp_path):
     response = client.post(f'/api/v1/recovery/{dead["id"]}/restore',
                            json={"confirmed": True}, headers=headers)
     assert response.status_code == 201, response.text
+    assert response.json() == {"accepted": True, "session_id": next(iter(fake.sessions))}
     assert fake.created[-1] == ("demo", str(tmp_path), "shell", True)
     assert all(item["id"] != dead["id"] for item in entries(client))
     fake.sessions.clear()

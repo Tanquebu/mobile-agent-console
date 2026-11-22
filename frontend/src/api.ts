@@ -984,11 +984,12 @@ export async function archiveSession(
   return response.json();
 }
 
-export async function restoreArchive(id: string): Promise<void> {
-  await request(`/api/v1/archives/${encodeURIComponent(id)}/restore`, {
+export async function restoreArchive(id: string): Promise<string> {
+  const response = await request(`/api/v1/archives/${encodeURIComponent(id)}/restore`, {
     method: "POST",
     body: JSON.stringify({ confirmed: true }),
   });
+  return (await response.json()).session_id;
 }
 
 export async function deleteArchive(id: string): Promise<void> {
@@ -1350,10 +1351,11 @@ export async function listRecovery(): Promise<RecoverableSession[]> {
   return (await response.json()).sessions;
 }
 
-export async function restoreRecovery(id: string): Promise<void> {
-  await request(`/api/v1/recovery/${encodeURIComponent(id)}/restore`, {
+export async function restoreRecovery(id: string): Promise<string> {
+  const response = await request(`/api/v1/recovery/${encodeURIComponent(id)}/restore`, {
     method: "POST", body: JSON.stringify({ confirmed: true }),
   });
+  return (await response.json()).session_id;
 }
 
 export async function dismissRecovery(id: string): Promise<void> {

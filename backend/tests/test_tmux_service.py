@@ -25,6 +25,7 @@ class Recorder:
 
         class Process:
             def __init__(self, argv: tuple[str, ...]) -> None:
+                self._stdout = stdout or (b"$1\n" if "new-session" in argv else b"")
                 self.returncode = 0
                 self._stderr = b""
                 for keyword, message in fail.items():
@@ -34,7 +35,7 @@ class Recorder:
 
             async def communicate(self, stdin: bytes | None) -> tuple[bytes, bytes]:
                 recorder.stdins.append(stdin)
-                return stdout, self._stderr
+                return self._stdout, self._stderr
 
         async def fake_exec(*argv, **kwargs):
             recorder.calls.append(argv)

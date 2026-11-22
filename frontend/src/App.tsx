@@ -286,8 +286,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Sessioni di servizio fuori dal recupero",
-  description: "La console può riconoscere le sessioni tmux dei job automatici e saltarle quando aggiorna l’elenco delle sessioni da recuperare.",
+  title: "Accesso diretto alle sessioni riprese",
+  description: "Quando ripristini una sessione dall’archivio o dall’elenco di recupero, la console si apre direttamente nella sessione.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -4306,7 +4306,7 @@ function ArchiveModal({
   onRestored,
 }: {
   onClose: () => void;
-  onRestored: () => Promise<void>;
+  onRestored: (sessionId: string) => Promise<void>;
 }) {
   const [archives, setArchives] = useState<ArchivedSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -4342,8 +4342,9 @@ function ArchiveModal({
     setBusyId(item.id);
     setError("");
     try {
-      await restoreArchive(item.id);
-      await Promise.all([refresh(), onRestored()]);
+      const sessionId = await restoreArchive(item.id);
+      setArchives((current) => current.filter((archive) => archive.id !== item.id));
+      await onRestored(sessionId);
     } catch (value) {
       setError(errorMessage(value));
     } finally {
@@ -4367,12 +4368,12 @@ function ArchiveModal({
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose();
+      if (event.target === event.currentTarget && !busyId) onClose();
     }}>
       <section className="help-modal snapshot-modal" role="dialog" aria-modal="true" aria-labelledby="archive-title">
         <header>
           <div><span className="eyebrow">{translations[readLanguage()].sessionMetadata}</span><h2 id="archive-title">{translations[readLanguage()].archivedSessions}</h2></div>
-          <button className="modal-close" onClick={onClose} aria-label={translations[readLanguage()].close}>×</button>
+          <button className="modal-close" onClick={onClose} disabled={Boolean(busyId)} aria-label={translations[readLanguage()].close}>×</button>
         </header>
         <div className="snapshot-existing">
           {!loading && archives.length > 0 && (
@@ -4407,8 +4408,8 @@ function ArchiveModal({
                 <small>Archived by {item.archived_by}</small>
               </div>
               <div className="snapshot-actions">
-                <button disabled={busyId === item.id} onClick={() => void restore(item)}>{translations[readLanguage()].restore}</button>
-                <button className="danger" disabled={busyId === item.id} onClick={() => void remove(item)}>{translations[readLanguage()].delete}</button>
+                <button disabled={Boolean(busyId)} onClick={() => void restore(item)}>{translations[readLanguage()].restore}</button>
+                <button className="danger" disabled={Boolean(busyId)} onClick={() => void remove(item)}>{translations[readLanguage()].delete}</button>
               </div>
             </article>
           ))}
@@ -4423,7 +4424,7 @@ function ArchiveModal({
 
 function RecoveryModal({ onClose, onRestored }: {
   onClose: () => void;
-  onRestored: () => Promise<void>;
+  onRestored: (sessionId: string) => Promise<void>;
 }) {
   const [items, setItems] = useState<RecoverableSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -4442,10 +4443,14 @@ function RecoveryModal({ onClose, onRestored }: {
     setBusy(true);
     setError("");
     try {
-      if (restore) await restoreRecovery(item.id);
-      else await dismissRecovery(item.id);
-      await refresh();
-      if (restore) await onRestored();
+      if (restore) {
+        const sessionId = await restoreRecovery(item.id);
+        setItems((current) => current.filter((entry) => entry.id !== item.id));
+        await onRestored(sessionId);
+      } else {
+        await dismissRecovery(item.id);
+        await refresh();
+      }
     } catch (value) { setError(errorMessage(value)); }
     finally { setBusy(false); }
   }
@@ -7160,6 +7165,13 @@ function SessionList({
     setSessions(await listSessions());
   }
 
+  async function openRestoredSession(sessionId: string) {
+    const live = await listSessions();
+    const restored = live.find((session) => session.id === sessionId);
+    if (!restored) throw new Error(t.restoredSessionUnavailable);
+    onOpen(restored);
+  }
+
   async function renameListedSession(session: Session) {
     const promptedName = window.prompt("Nuovo nome della sessione", session.name);
     if (promptedName === null) return;
@@ -7913,11 +7925,11 @@ function SessionList({
           onLanguageChange={chooseLanguage}
         />
       )}
-      {showRecovery && <RecoveryModal onClose={() => setShowRecovery(false)} onRestored={refreshSessions} />}
+      {showRecovery && <RecoveryModal onClose={() => setShowRecovery(false)} onRestored={openRestoredSession} />}
       {showArchives && (
         <ArchiveModal
           onClose={() => setShowArchives(false)}
-          onRestored={refreshSessions}
+          onRestored={openRestoredSession}
         />
       )}
       {archiveTarget && (

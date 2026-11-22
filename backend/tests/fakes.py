@@ -57,7 +57,7 @@ class FakeTmux:
         profile: str = "shell",
         resume: bool = False,
         resume_id: str | None = None,
-    ) -> None:
+    ) -> str:
         if self.server_down:
             raise TmuxError("Host tmux server is not running; start tmux on the host first")
         if self.duplicate_name:
@@ -84,6 +84,7 @@ class FakeTmux:
             datetime.now(UTC),
         )
         self.panes[new_id] = [TmuxPane("10", 0, 0, True, "bash", session_id, 80, 24)]
+        return new_id
 
     async def list_panes(self, session_id: str) -> list[TmuxPane]:
         TmuxService.validate_target(session_id)

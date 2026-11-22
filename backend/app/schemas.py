@@ -351,6 +351,10 @@ class Accepted(BaseModel):
     accepted: bool = True
 
 
+class RestoredSession(Accepted):
+    session_id: str
+
+
 class ArchivedSessionView(BaseModel):
     id: str
     name: str
