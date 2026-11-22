@@ -286,8 +286,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Spazio disco sempre visibile",
-  description: "Dashboard e console mostrano lo spazio libero anche dopo una pulizia del disco, su mobile e desktop. La card segnala lo spazio in esaurimento e le misure non aggiornate e consente di richiedere un nuovo controllo.",
+  title: "Archivia e chiudi dalla console",
+  description: "Dal menu della console puoi archiviare la sessione corrente o chiuderla. Dopo la conferma e il completamento dell’operazione torni alla dashboard.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -4295,6 +4295,12 @@ function ArchiveSessionModal({
   );
 }
 
+function confirmSessionTermination(session: Session) {
+  return window.confirm(
+    translations[readLanguage()].confirmSessionTermination.replace("{name}", () => session.name),
+  );
+}
+
 function ArchiveModal({
   onClose,
   onRestored,
@@ -7176,10 +7182,7 @@ function SessionList({
   }
 
   async function terminateListedSession(session: Session) {
-    const confirmed = window.confirm(
-      `Terminare definitivamente la sessione “${session.name}”?`,
-    );
-    if (!confirmed) return;
+    if (!confirmSessionTermination(session)) return;
     setError("");
     try {
       await terminateSession(session.id);
@@ -7935,6 +7938,7 @@ function Console({
   initialDirectoryPath,
   onBack,
   onSwitch,
+  onSessionEnded,
   recentSessions,
   identity,
   draft,
@@ -7944,6 +7948,7 @@ function Console({
   initialDirectoryPath?: string;
   onBack: () => void;
   onSwitch: (session: Session) => void;
+  onSessionEnded: (session: Session) => void;
   recentSessions: Session[];
   identity: Identity;
   draft: string;
@@ -7994,6 +7999,9 @@ function Console({
   }, [session.id]);
   const [showArtifacts, setShowArtifacts] = useState(false);
   const [showFavorites, setShowFavorites] = useState(false);
+  const [showArchiveSession, setShowArchiveSession] = useState(false);
+  const [terminatingSession, setTerminatingSession] = useState(false);
+  const [terminateSessionError, setTerminateSessionError] = useState("");
   const [fullscreenOutput, setFullscreenOutput] = useState(false);
   const [controlError, setControlError] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -8861,6 +8869,21 @@ function Console({
     }
   }
 
+  async function terminateCurrentSession() {
+    if (!confirmSessionTermination(session)) return;
+    setTerminateSessionError("");
+    setTerminatingSession(true);
+    try {
+      await terminateSession(session.id);
+      onSessionEnded(session);
+    } catch (value) {
+      setTerminateSessionError(errorMessage(value));
+    } finally {
+      setTerminatingSession(false);
+    }
+  }
+
+  const t = translations[readLanguage()];
   const desktopLayout = desktop && !fullscreenOutput;
   const dictationNode = (
       <Dictation
@@ -9262,18 +9285,19 @@ function Console({
           onOpenList={() => setLoadSwitcherSessions(true)}
           onSelect={onSwitch}
         />
-        {!desktopLayout && (
-          <button
-            type="button"
-            className="icon-button session-switcher-toggle"
-            onClick={() => setShowSwitcher(true)}
-            aria-label="Cambia sessione"
-            aria-haspopup="true"
-            aria-expanded={showSwitcher}
-          >
-            ☰
-          </button>
-        )}
+        <button
+          type="button"
+          className="icon-button session-switcher-toggle"
+          onClick={() => {
+            setTerminateSessionError("");
+            setShowSwitcher(true);
+          }}
+          aria-label={t.switchSession}
+          aria-haspopup="dialog"
+          aria-expanded={showSwitcher}
+        >
+          ☰
+        </button>
         {!desktopLayout && <DiskSpaceAlert state={diskSpace.state} onRefresh={diskSpace.refresh} readOnly={identity.role === "viewer"} compact />}
         {!desktopLayout && <CpuLoadAlert state={cpuLoad.state} onRefresh={cpuLoad.refresh} readOnly={identity.role === "viewer"} compact />}
       </header>
@@ -9288,25 +9312,51 @@ function Console({
           className="modal-backdrop switcher-backdrop"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setShowSwitcher(false);
+            if (event.target === event.currentTarget && !terminatingSession) setShowSwitcher(false);
           }}
         >
           <section className="session-switcher" role="dialog" aria-modal="true" aria-label={translations[readLanguage()].switchSession}>
             <header>
               <strong>{translations[readLanguage()].sessions}</strong>
-              <button className="modal-close" onClick={() => setShowSwitcher(false)} aria-label={translations[readLanguage()].close}>×</button>
+              <button className="modal-close" disabled={terminatingSession} onClick={() => setShowSwitcher(false)} aria-label={t.close}>×</button>
             </header>
             <SessionSwitcherList
               sessions={switcherSessions}
               currentId={session.id}
               statuses={agentStatusBySession}
               onPick={(item) => {
+                if (terminatingSession) return;
                 setShowSwitcher(false);
                 if (item.id !== session.id) onSwitch(item);
               }}
             />
+            {identity.role !== "viewer" && (
+              <div className="session-toolbar session-switcher-actions">
+                <button
+                  type="button"
+                  disabled={terminatingSession}
+                  onClick={() => {
+                    setShowSwitcher(false);
+                    setShowArchiveSession(true);
+                  }}
+                >
+                  {t.archiveCurrentSession}
+                </button>
+                <button type="button" className="danger" disabled={terminatingSession} onClick={() => void terminateCurrentSession()}>
+                  {t.closeCurrentSession}
+                </button>
+                {terminateSessionError && <p className="error" role="alert">{terminateSessionError}</p>}
+              </div>
+            )}
           </section>
         </div>
+      )}
+      {showArchiveSession && (
+        <ArchiveSessionModal
+          session={session}
+          onClose={() => setShowArchiveSession(false)}
+          onArchived={onSessionEnded}
+        />
       )}
       <section className={`output-wrap ${fullscreenOutput ? "fullscreen" : ""}`}>
         <div className="output-label">
@@ -9744,6 +9794,11 @@ export default function App() {
     setInitialDirectoryPath(undefined);
     setActive(null);
   }
+  function handleSessionEnded(session: Session) {
+    setRecentSessions((current) => current.filter((item) => item.id !== session.id));
+    setSessionDraft(session.id, "");
+    setActive((current) => current?.id === session.id ? null : current);
+  }
   function setSessionDraft(sessionId: string, draft: string) {
     setDraftsBySession((current) => {
       if (!draft) {
@@ -9825,6 +9880,7 @@ export default function App() {
           identity={identity}
           onBack={closeSession}
           onSwitch={openSession}
+          onSessionEnded={handleSessionEnded}
           recentSessions={recentSessions.filter((item) => item.id !== active.id)}
           draft={draftsBySession[active.id] ?? ""}
           onDraftChange={(draft) => setSessionDraft(active.id, draft)}

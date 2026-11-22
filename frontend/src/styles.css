@@ -317,6 +317,9 @@ h1 { margin: 3px 0 0; font-size: 2rem; letter-spacing: -.04em; }
 .session-switcher-list { display: grid; gap: 8px; overflow-y: auto; padding: 0 12px 12px; }
 .session-switcher-item { display: flex; align-items: center; gap: 10px; border: 1px solid #293a30; border-radius: 14px; padding: 10px 12px; background: #172019; color: inherit; text-align: left; }
 .session-switcher-item.current { border-color: #4f7a5c; background: #1a261e; }
+.session-switcher-actions { flex: none; padding: 12px; border-top: 1px solid #293a30; }
+.session-switcher-actions button { min-height: 44px; padding: 6px 8px; }
+.session-switcher-actions .error { grid-column: 1 / -1; margin: 0; }
 .icon-button { border: 0; border-radius: 12px; background: #1d2921; color: white; font-size: 1.8rem; }
 .status { padding: 5px 8px; border-radius: 999px; font-size: .7rem; text-transform: uppercase; }
 .status.online { background: #193e26; color: #86dda2; }

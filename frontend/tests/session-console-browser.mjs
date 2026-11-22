@@ -66,6 +66,9 @@ try {
   });
   const commands = [];
   const resizes = [];
+  const endedSessions = [];
+  let role = "admin";
+  let failTermination = false;
   let waitingAuthorization = false;
   let attachmentSequence = 0;
   let forceSessionExpired = false;
@@ -81,7 +84,7 @@ try {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
-    if (path === "/api/v1/auth/session") return json(route, { username: "admin", role: "admin", csrf_token: "csrf" });
+    if (path === "/api/v1/auth/session") return json(route, { username: "admin", role, csrf_token: "csrf" });
     if (path === "/api/v1/config") return json(route, { allowed_roots: ["/workspace"], workspace_presets: {}, codex_history_enabled: codexHistoryEnabled, claude_history_enabled: false, host_observability_enabled: false });
     if (path === "/api/v1/sessions/1/codex-history") {
       historyPanes.push(url.searchParams.get("pane_id"));
@@ -94,7 +97,17 @@ try {
         })),
       });
     }
-    if (path === "/api/v1/sessions") return json(route, { sessions });
+    if (path === "/api/v1/sessions") return json(route, { sessions: sessions.filter((session) => !endedSessions.some((ended) => ended.id === session.id)) });
+    if (path === "/api/v1/sessions/1/archive-draft") return json(route, { summary: "Riepilogo precompilato" });
+    if (path === "/api/v1/sessions/1/archive" && request.method() === "POST") {
+      endedSessions.push({ id: "1", body: request.postDataJSON() });
+      return json(route, { id: "archive-1" }, 201);
+    }
+    if (path === "/api/v1/sessions/2" && request.method() === "DELETE") {
+      if (failTermination) return json(route, { detail: "Chiusura non riuscita" }, 409);
+      endedSessions.push({ id: "2", body: request.postDataJSON() });
+      return route.fulfill({ status: 204 });
+    }
     if (path === "/api/v1/sessions/1/directory") return json(route, { path: "/workspace" });
     if (path === "/api/v1/sessions/1/file/download") {
       const filePath = url.searchParams.get("path");
@@ -411,9 +424,57 @@ try {
   assert.equal(await page.getByRole("button", { name: /Segui output/ }).isVisible(), true, "il ridisegno non deve riattivare il follow");
   await page.getByRole("button", { name: "Testo", exact: true }).click();
   await screen.waitFor();
+
+  const openSessionMenu = page.getByRole("button", { name: "Cambia sessione" });
+  const archiveAction = page.getByRole("button", { name: "Archivia sessione corrente" });
+  const archiveDialog = page.getByRole("dialog", { name: "Archivia osservabilità" });
+  await openSessionMenu.click();
+  await archiveAction.click();
+  await archiveDialog.getByRole("button", { name: "Annulla" }).click();
+  assert.equal(endedSessions.length, 0);
+  await openSessionMenu.click();
+  await archiveAction.click();
+  await archiveDialog.getByRole("button", { name: "Archivia e termina tmux" }).click();
+  const otherSession = page.locator("button.session-card", { hasText: "analisi qualità" });
+  await otherSession.waitFor();
+  assert.deepEqual(endedSessions, [
+    { id: "1", body: { confirmed: true, agent_session_name: null, summary: "Riepilogo precompilato" } },
+  ]);
+
+  await otherSession.click();
+  assert.equal(await page.getByRole("navigation", { name: "Sessioni visitate di recente" }).getByText("osservabilità").count(), 0);
+  await openSessionMenu.click();
+  const closeAction = page.getByRole("button", { name: "Chiudi sessione" });
+  let confirmMessage;
+  page.once("dialog", (dialog) => {
+    confirmMessage = dialog.message();
+    return dialog.dismiss();
+  });
+  await closeAction.click();
+  assert.match(confirmMessage, /analisi qualità/);
+  assert.equal(endedSessions.length, 1);
+
+  failTermination = true;
+  page.once("dialog", (dialog) => dialog.accept());
+  await closeAction.click();
+  await page.getByRole("alert").filter({ hasText: "Chiusura non riuscita" }).waitFor();
+  failTermination = false;
+  page.once("dialog", (dialog) => dialog.accept());
+  await closeAction.click();
+  await page.getByRole("heading", { name: "Sessioni", level: 1 }).waitFor();
+  assert.deepEqual(endedSessions[1], { id: "2", body: { confirmed: true } });
+
+  endedSessions.length = 0;
+  role = "viewer";
+  await page.reload();
+  await otherSession.click();
+  await openSessionMenu.click();
+  await page.getByRole("dialog", { name: "Cambia sessione" }).waitFor();
+  assert.equal(await archiveAction.count(), 0);
+  assert.equal(await closeAction.count(), 0);
   await context.close();
 } finally {
   await browser.close();
 }
 
-console.log("Session console browser checks passed (document downloads, block preview, Unicode, drafts, Clear, attachment overflow, Codex history and recovery, full approval text, paused scroll, Opus upload and playback)");
+console.log("Session console browser checks passed (document downloads, block preview, Unicode, drafts, Clear, attachment overflow, Codex history and recovery, full approval text, paused scroll, Opus upload and playback, session archive and close)");
