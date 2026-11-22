@@ -5,7 +5,7 @@ const base = process.env.MAC_BROWSER_BASE_URL || "http://127.0.0.1:4174";
 const browser = await chromium.launch({ headless: true, executablePath: process.env.MAC_BROWSER_EXECUTABLE || undefined });
 try {
   for (const width of [320, 1024]) {
-    const context = await browser.newContext({ viewport: { width, height: 800 }, ignoreHTTPSErrors: true });
+    const context = await browser.newContext({ viewport: { width, height: 800 }, locale: "it-IT", ignoreHTTPSErrors: true });
     const page = await context.newPage();
     const entries = [
       { id: "alive", session_id: "1", name: "Ancora attiva", directory: "/workspace", profile: "codex", provider_session_id: null, alive: true, last_seen_at: new Date().toISOString() },
