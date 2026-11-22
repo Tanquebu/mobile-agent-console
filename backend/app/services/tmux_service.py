@@ -146,6 +146,7 @@ class TmuxSession:
     created_at: datetime | None = None
     # Directory corrente del pane attivo (`#{pane_current_path}`).
     path: str | None = None
+    service_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -204,6 +205,7 @@ class TmuxService:
         socket_file: str | None = None,
         external_server: bool = False,
         reserved_host_session: str | None = None,
+        recovery_service_command_pattern: str = "",
     ) -> None:
         if not SOCKET_NAME.fullmatch(socket_name):
             raise ValueError("Invalid tmux socket name")
@@ -213,6 +215,7 @@ class TmuxService:
             else [binary, "-L", socket_name]
         )
         self._external_server = external_server
+        self._recovery_service_command_pattern = recovery_service_command_pattern
         # In modalità docker la sessione di servizio è sempre `__runtime__`
         # (interna, non configurabile). In modalità host (`external_server`)
         # il nome è quello della sessione keepalive dell'utente host
@@ -286,12 +289,22 @@ class TmuxService:
             "\t#{pane_current_command}\t#{session_activity}\t#{session_created}"
             "\t#{pane_current_path}\t#{session_name}"
         )
+        if self._recovery_service_command_pattern:
+            # tmux emits one match bit per pane across every window. Keep
+            # start commands inside tmux since they may contain secrets.
+            match = "#{m/r:" + self._recovery_service_command_pattern + ",#{pane_start_command}}"
+            fmt = "service=#{W:#{P:" + match + "}}\t" + fmt
         try:
             raw = await self._run("list-sessions", "-F", fmt)
         except SessionNotFound:
             return []
         sessions = []
         for line in raw.decode(errors="replace").splitlines():
+            service_only = False
+            if line.startswith("service="):
+                flags, _, line = line.partition("\t")
+                flags = flags.removeprefix("service=")
+                service_only = bool(flags) and all(flag == "1" for flag in flags)
             parts = line.split("\t")
             if len(parts) < 6:
                 continue
@@ -330,6 +343,7 @@ class TmuxService:
                     activity_at=datetime.fromtimestamp(int(activity), tz=UTC),
                     created_at=created_at,
                     path=path,
+                    service_only=service_only,
                 )
             )
         return sessions

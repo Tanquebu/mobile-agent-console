@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # la nasconderebbe per omonimia (vedi ADR 005). Stringa vuota disabilita
     # il filtro; ignorato in modalità docker.
     tmux_host_keepalive_session: str = "keepalive"
+    recovery_service_command_pattern: str = Field(
+        default="", pattern=r"^[^#{},\x00\r\n]*$"
+    )
     host_observability_enabled: bool = False
     host_observability_socket_file: str = (
         "/host-observability/host-observability.sock"

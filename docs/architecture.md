@@ -134,6 +134,14 @@ conversazione giusta resta manuale tramite il suo selettore nativo
 `/sessions` — nessun comando client arbitrario viene persistito o eseguito
 per nessun profilo.
 
+Il registro automatico di recupero può saltare le nuove sessioni di servizio
+tramite `MAC_RECOVERY_SERVICE_COMMAND_PATTERN`. È un'espressione regolare
+estesa POSIX, con valore predefinito vuoto, valutata da tmux sui comandi di
+avvio dei pane. Evitare virgole, parentesi graffe e `#`, riservati al formato
+tmux. L'esclusione si applica quando tutti i pane corrispondono. Le sessioni
+miste restano recuperabili e le voci già registrate conservano il loro stato.
+Il backend riceve soltanto il risultato del confronto per ciascun pane.
+
 Il database SQLite vive in `.mobile-agent-console/app.db` nella root
 persistente del workspace. L'avvio applica le migrazioni prima di esporre il
 backend. tmux resta autorevole per le sessioni vive; output, prompt, file e

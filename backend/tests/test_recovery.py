@@ -38,6 +38,18 @@ def entries(client):
     return response.json()["sessions"]
 
 
+def test_service_sessions_are_never_added_to_recovery(tmp_path):
+    client, fake, _, _ = setup(tmp_path)
+    fake.sessions["2"] = TmuxSession(
+        "2", "automated", False, 1, "bash", datetime.now(UTC), service_only=True
+    )
+    fake.sessions["1"] = TmuxSession("1", "main", False, 1, "bash", datetime.now(UTC))
+    assert [item["name"] for item in entries(client)] == ["main"]
+
+    fake.sessions.clear()
+    assert [(item["name"], item["alive"]) for item in entries(client)] == [("main", False)]
+
+
 def test_disappearance_restart_restore_and_dismiss(tmp_path):
     client, fake, headers, settings = setup(tmp_path)
     live = entries(client)[0]

@@ -43,6 +43,7 @@ services:
       MAC_TMUX_SOCKET_PATH: /tmux
       MAC_ALLOWED_ROOTS: '["/workspace"]'
       MAC_WORKSPACE_PRESETS: ${MAC_WORKSPACE_PRESETS:-}
+      MAC_RECOVERY_SERVICE_COMMAND_PATTERN: ${MAC_RECOVERY_SERVICE_COMMAND_PATTERN:-}
       MAC_ATTACHMENTS_ROOT: /workspace/.agent-attachments
       MAC_ATTACHMENTS_PROMPT_ROOT: /workspace/.agent-attachments
       MAC_ARTIFACTS_ROOT: /workspace/.agent-artifacts

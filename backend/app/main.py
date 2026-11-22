@@ -367,6 +367,7 @@ def create_app(
         reserved_host_session=(
             settings.tmux_host_keepalive_session if settings.tmux_mode == "host" else None
         ),
+        recovery_service_command_pattern=settings.recovery_service_command_pattern,
     )
     security = SessionSecurity(settings)
     snapshots = SnapshotService(settings.snapshots_root)
@@ -697,7 +698,10 @@ def create_app(
         observations = []
         for item in live:
             incarnation = item.created_at.isoformat() if item.created_at else "unknown"
+            # A tracked interactive session can temporarily contain only service panes.
             keys.add((item.id, incarnation))
+            if item.service_only:
+                continue
             try:
                 directory = item.path or await gateway.pane_path(item.id)
             except (SessionNotFound, TmuxError):

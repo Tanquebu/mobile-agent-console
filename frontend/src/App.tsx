@@ -286,8 +286,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Archivia e chiudi dalla console",
-  description: "Dal menu della console puoi archiviare la sessione corrente o chiuderla. Dopo la conferma e il completamento dell’operazione torni alla dashboard.",
+  title: "Sessioni di servizio fuori dal recupero",
+  description: "La console può riconoscere le sessioni tmux dei job automatici e saltarle quando aggiorna l’elenco delle sessioni da recuperare.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {

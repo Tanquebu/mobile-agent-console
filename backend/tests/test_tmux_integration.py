@@ -148,3 +148,24 @@ async def test_real_tmux_reports_disappeared_server(real_tmux, tmp_path: Path) -
 
     error = await real_tmux.check_server()
     assert error is not None
+
+
+async def test_real_tmux_classifies_service_sessions_by_all_panes(real_tmux, tmp_path) -> None:
+    wrapper = tmp_path / "job-AbC123.sh"
+    wrapper.write_text("sleep 30\n")
+    command = f"bash {wrapper}"
+    service = TmuxService(
+        "integration",
+        socket_file=str(tmp_path / "tmux.sock"),
+        recovery_service_command_pattern=r'^"?bash .*/job-[[:alnum:]]+[.]sh"?$',
+    )
+    await service._run("new-session", "-d", "-s", "automated", command)
+    await service.create_session("main", str(tmp_path))
+    sessions = {item.name: item for item in await service.list_sessions()}
+    manual_target = f'${sessions["main"].id}'
+    await service._run("new-window", "-t", manual_target, command)
+
+    sessions = {item.name: item for item in await service.list_sessions()}
+    assert sessions["automated"].service_only
+    assert not sessions["main"].service_only
+    assert not any(item.service_only for item in await real_tmux.list_sessions())
