@@ -1,0 +1,268 @@
+/* Il tema Scuro usa i colori originali dichiarati come fallback in styles.css. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --theme-canvas: #e7edf6;
+  --theme-inset: #f6f8fc;
+  --theme-shell: #f3f6fc;
+  --theme-panel: #ffffff;
+  --theme-input: #ffffff;
+  --theme-surface: #e9eff8;
+  --theme-hover: #dce7f6;
+  --theme-selected: #dfebfc;
+  --theme-line: #ced9e8;
+  --theme-control: #7c90ac;
+  --theme-accent-line: #426fa9;
+  --theme-accent: #134c91;
+  --theme-focus: #1a589c;
+  --theme-focus-halo: #1a589c38;
+  --theme-primary: #1559a1;
+  --theme-primary-text: #ffffff;
+  --theme-primary-halo: #ffffff70;
+  --theme-heading: #131f34;
+  --theme-text: #233249;
+  --theme-secondary: #384e68;
+  --theme-muted: #4c617c;
+  --theme-meter-lightness: 28%;
+  --theme-overlay: #f8fafff7;
+  --theme-positive-surface: #def3e9;
+  --theme-positive-line: #46856e;
+  --theme-positive-text: #126044;
+  --theme-warning-surface: #fff2d5;
+  --theme-warning-line: #aa7626;
+  --theme-warning-text: #70430a;
+  --theme-warning-primary: #814b07;
+  --theme-warning-primary-text: #ffffff;
+  --theme-danger-surface: #fce7e9;
+  --theme-danger-line: #ad5a60;
+  --theme-danger-text: #86212c;
+  --theme-danger-primary: #a12e39;
+  --theme-info-surface: #e4effa;
+  --theme-info-line: #517b9e;
+  --theme-info-text: #22587a;
+}
+
+:root[data-theme="contrast"] {
+  color-scheme: dark;
+  --theme-canvas: #000000;
+  --theme-inset: #000000;
+  --theme-shell: #080a10;
+  --theme-panel: #101521;
+  --theme-input: #060810;
+  --theme-surface: #151d2d;
+  --theme-hover: #222f48;
+  --theme-selected: #182b43;
+  --theme-line: #788aaa;
+  --theme-control: #8ba0c2;
+  --theme-accent-line: #8fe7ff;
+  --theme-accent: #a1eeff;
+  --theme-focus: #ffff74;
+  --theme-focus-width: 3px;
+  --theme-focus-halo: #ffff7466;
+  --theme-primary: #a1eeff;
+  --theme-primary-text: #080b11;
+  --theme-primary-halo: #080b1188;
+  --theme-heading: #ffffff;
+  --theme-text: #f3f7ff;
+  --theme-secondary: #e7eeff;
+  --theme-muted: #cad7f3;
+  --theme-meter-lightness: 74%;
+  --theme-overlay: #080a10;
+  --theme-positive-surface: #0a211a;
+  --theme-positive-line: #9ff8bd;
+  --theme-positive-text: #b1ffca;
+  --theme-warning-surface: #271d03;
+  --theme-warning-line: #ffdc84;
+  --theme-warning-text: #ffe7a3;
+  --theme-warning-primary: #ffe7a3;
+  --theme-warning-primary-text: #141009;
+  --theme-danger-surface: #291018;
+  --theme-danger-line: #ffa0b2;
+  --theme-danger-text: #ffb8c3;
+  --theme-danger-primary: #982843;
+  --theme-info-surface: #0d1c32;
+  --theme-info-line: #9cbfff;
+  --theme-info-text: #c5dbff;
+}
+
+:root[data-theme="midnight"] {
+  color-scheme: dark;
+  --theme-canvas: #08091b;
+  --theme-inset: #0b1024;
+  --theme-shell: #10142a;
+  --theme-panel: #181d37;
+  --theme-input: #10152c;
+  --theme-surface: #232944;
+  --theme-hover: #2e3557;
+  --theme-selected: #2a2854;
+  --theme-line: #343b60;
+  --theme-control: #626d9d;
+  --theme-accent-line: #8b78d7;
+  --theme-accent: #cfbbff;
+  --theme-focus: #a8eaff;
+  --theme-focus-halo: #96dfff50;
+  --theme-primary: #c8adff;
+  --theme-primary-text: #17112d;
+  --theme-primary-halo: #17112d70;
+  --theme-heading: #f5f0ff;
+  --theme-text: #e0e4ff;
+  --theme-secondary: #c7ceef;
+  --theme-muted: #a2aed5;
+  --theme-overlay: #1a1e37f5;
+  --theme-positive-surface: #143236;
+  --theme-positive-line: #45978d;
+  --theme-positive-text: #99f2dd;
+  --theme-warning-surface: #302435;
+  --theme-warning-line: #b88763;
+  --theme-warning-text: #ffe0b3;
+  --theme-warning-primary: #ffe0b3;
+  --theme-warning-primary-text: #231425;
+  --theme-danger-surface: #3a1d35;
+  --theme-danger-line: #ad637f;
+  --theme-danger-text: #ffbfd4;
+  --theme-danger-primary: #a6315c;
+  --theme-info-surface: #182a46;
+  --theme-info-line: #537cb0;
+  --theme-info-text: #b4dcff;
+}
+
+:root[data-theme="phosphor"] {
+  color-scheme: dark;
+  --theme-canvas: #120c07;
+  --theme-inset: #140d07;
+  --theme-shell: #1e150c;
+  --theme-panel: #251a0e;
+  --theme-input: #1c130b;
+  --theme-surface: #322414;
+  --theme-hover: #3f2f1b;
+  --theme-selected: #493518;
+  --theme-line: #4e3921;
+  --theme-control: #84623c;
+  --theme-accent-line: #b5834b;
+  --theme-accent: #ffca83;
+  --theme-focus: #ffe4ad;
+  --theme-focus-halo: #ffe4ad50;
+  --theme-primary: #f4b86b;
+  --theme-primary-text: #211107;
+  --theme-primary-halo: #21110780;
+  --theme-heading: #fff0d6;
+  --theme-text: #f4dcbd;
+  --theme-secondary: #e2c8a4;
+  --theme-muted: #c4a688;
+  --theme-overlay: #2b1e11f5;
+  --theme-positive-surface: #283320;
+  --theme-positive-line: #748951;
+  --theme-positive-text: #d6e7a7;
+  --theme-warning-surface: #362610;
+  --theme-warning-line: #bb843d;
+  --theme-warning-text: #ffdf9e;
+  --theme-warning-primary: #ffcf7e;
+  --theme-warning-primary-text: #211107;
+  --theme-danger-surface: #3b1e18;
+  --theme-danger-line: #b46347;
+  --theme-danger-text: #ffc2ab;
+  --theme-danger-primary: #a53c2a;
+  --theme-info-surface: #252b29;
+  --theme-info-line: #647c7b;
+  --theme-info-text: #b3d9d5;
+}
+
+:root[data-theme]:not([data-theme="dark"]) :focus-visible {
+  outline: var(--theme-focus-width, 2px) solid var(--theme-focus);
+  outline-offset: 2px;
+}
+
+:root[data-theme]:not([data-theme="dark"]) :is(input, textarea)::placeholder {
+  color: var(--theme-muted);
+  opacity: 1;
+}
+
+:root[data-theme="light"] .session-icon--claude { color: #1559a1; }
+:root[data-theme="light"] .session-icon--opencode { color: #126044; }
+:root[data-theme="light"] :is(.session-icon--codex, .permission-state.plan) { color: #5943a6; }
+:root[data-theme="light"] .session-icon--agy { color: #972c5b; }
+:root[data-theme="light"] .permission-state.auto { color: #186a66; }
+
+:root[data-theme="midnight"] body {
+  background: radial-gradient(ellipse at 18% 0%, #263263 0, transparent 55%),
+    radial-gradient(ellipse at 85% 75%, #251840 0, transparent 60%), var(--theme-canvas);
+}
+
+:root[data-theme="midnight"] :is(.topbar, .console-header) {
+  background: linear-gradient(115deg, #20264e, #25203e 62%, #161b36);
+  border-bottom: 1px solid var(--theme-line);
+}
+
+:root[data-theme="midnight"] :is(.shell, .console) {
+  box-shadow: 0 24px 76px #06071399;
+}
+
+:root[data-theme="midnight"] :is(.session-card, .console-sidebar) {
+  background-image: linear-gradient(115deg, #40518a26, transparent 70%);
+}
+
+:root[data-theme="midnight"] .session-card:hover {
+  background-image: linear-gradient(115deg, #6374c04d, transparent 75%);
+}
+
+:root[data-theme="phosphor"] body {
+  background: radial-gradient(ellipse at 50% 0%, #2b1d10, var(--theme-canvas) 65%);
+}
+
+:root[data-theme="phosphor"] :is(.topbar, .console-header) {
+  background: linear-gradient(115deg, #402a14, #251a0e 70%);
+  border-bottom: 2px solid var(--theme-accent-line);
+}
+
+:root[data-theme="phosphor"] :is(.topbar h1, .session-header-copy strong, .session-copy strong, .output-label) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root[data-theme="phosphor"] :is(.shell, .console:not(.fullscreen-console), .session-card, .output, .help-modal:not(.help-modal-fullscreen)) {
+  border-radius: 8px;
+}
+
+:root[data-theme="phosphor"] :is(.session-card, .console-sidebar) {
+  background-image: linear-gradient(90deg, #c2833519, transparent 58%);
+}
+
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 106px), 1fr));
+  gap: 6px;
+}
+
+.theme-options label {
+  gap: 6px;
+  padding: 5px 6px;
+  border: 1px solid var(--theme-control, #344b3b);
+  border-radius: 9px;
+  background: var(--theme-panel, #172019);
+  font-size: .79rem;
+  cursor: pointer;
+}
+
+.theme-options label:has(:checked) {
+  border-color: var(--theme-accent-line, #4f7a5c);
+  background: var(--theme-selected, #20382a);
+}
+
+.theme-options input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--theme-primary, #75d493);
+}
+
+.theme-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.theme-swatch[data-swatch="dark"] { background: linear-gradient(135deg, #141d17 50%, #9be5b3 50%); }
+.theme-swatch[data-swatch="light"] { background: linear-gradient(135deg, #fff 50%, #1559a1 50%); }
+.theme-swatch[data-swatch="contrast"] { background: linear-gradient(135deg, #000 50%, #a1eeff 50%); }
+.theme-swatch[data-swatch="midnight"] { background: linear-gradient(135deg, #263263 50%, #c8adff 50%); }
+.theme-swatch[data-swatch="phosphor"] { background: linear-gradient(135deg, #322414 50%, #f4b86b 50%); }
+.theme-swatch[data-swatch="system"] { background: linear-gradient(135deg, #f3f6fc 50%, #141d17 50%); }

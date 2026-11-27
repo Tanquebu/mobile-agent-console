@@ -247,6 +247,19 @@ try {
   await lock(1).waitFor();
   assert.equal(await beepCount(), 0, "il suono è disattivato per impostazione predefinita");
   const preferences = await openPreferences();
+  const themeRadio = (name) => page.getByRole("radio", { name, exact: true });
+  const themeRoot = page.locator("html");
+  assert.equal(await themeRadio("Scuro").isChecked(), true);
+  const dashboardBackgrounds = new Set();
+  for (const [label, theme] of [
+    ["Scuro", "dark"], ["Chiaro", "light"], ["Alto contrasto", "contrast"],
+    ["Mezzanotte", "midnight"], ["Fosforo ambra", "phosphor"],
+  ]) {
+    await themeRadio(label).check();
+    assert.equal(await themeRoot.getAttribute("data-theme"), theme);
+    dashboardBackgrounds.add(await page.locator(".shell").evaluate((node) => getComputedStyle(node).backgroundColor));
+  }
+  assert.equal(dashboardBackgrounds.size, 5);
   assert.equal(await soundPreference.isChecked(), false);
   await soundPreference.check();
   await page.waitForFunction(() => window.__authorizationAudio?.state === "running");
@@ -498,6 +511,11 @@ try {
   codexHistoryEnabled = true;
   await page.reload();
   const restoredPreferences = await openPreferences();
+  assert.equal(await themeRadio("Fosforo ambra").isChecked(), true);
+  assert.equal(await themeRoot.getAttribute("data-theme"), "phosphor");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await themeRadio("Segui il sistema").check();
+  await page.locator('html[data-theme="dark"]').waitFor();
   assert.equal(await soundPreference.isChecked(), true);
   await soundPreference.uncheck();
   await restoredPreferences.getByRole("button", { name: "Chiudi", exact: true }).click();
@@ -549,6 +567,12 @@ try {
   await page.locator(".xterm-screen").waitFor();
   const terminal = await page.locator(".xterm").elementHandle();
   const initialColumns = (await initialTerminalResize).request().postDataJSON().columns;
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.locator('html[data-theme="light"]').waitFor();
+  await page.waitForFunction(() =>
+    document.querySelector(".xterm-scrollable-element")?.style.backgroundColor === "rgb(246, 248, 252)",
+  );
+  assert.equal(await terminal.evaluate((node) => node.isConnected), true, "il tema si aggiorna senza rimontare xterm");
   const resizedTerminal = page.waitForResponse((response) => response.url().endsWith("/resize"));
   await increaseFont.click();
   assert.ok((await resizedTerminal).request().postDataJSON().columns < initialColumns);

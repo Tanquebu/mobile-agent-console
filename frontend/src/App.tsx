@@ -2,6 +2,8 @@ import { RecoverableSession, listRecovery, restoreRecovery, dismissRecovery } fr
 import { StorageInventoryPanel } from "./StorageInventoryPanel";
 import { Dictation } from "./Dictation";
 import { useAuthorizationSound } from "./useAuthorizationSound";
+import { THEME_CHOICES, TERMINAL_APPEARANCES, useTheme } from "./useTheme";
+import type { TerminalAppearance } from "./useTheme";
 import { FormEvent, ReactNode, TextareaHTMLAttributes, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
 import {
@@ -286,8 +288,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Istruzioni della console nella guida rapida",
-  description: "Dal menu della sessione apri la guida rapida per trovare le istruzioni sul tasto Enter e le coordinate della finestra e del riquadro tmux.",
+  title: "Temi grafici per la console",
+  description: "Scegli un tema in Preferenze. Mezzanotte e Fosforo ambra sono pensati per screenshot e demo.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -1438,7 +1440,7 @@ function formatRelativeActivity(value: string, language: Language): string {
 function rateLimitColor(usedPercent: number | null): string | undefined {
   if (usedPercent === null) return undefined;
   const percentage = Math.max(0, Math.min(100, usedPercent));
-  return `hsl(${120 - percentage * 1.2} 65% 62%)`;
+  return `hsl(${120 - percentage * 1.2} 65% var(--theme-meter-lightness, 62%))`;
 }
 
 function shellQuote(name: string): string {
@@ -4591,6 +4593,7 @@ function PreferencesModal({
   language,
   onLanguageChange,
   authorizationSound,
+  themePreference,
 }: {
   onClose: () => void;
   dashboardDensity: DashboardDensity;
@@ -4598,6 +4601,7 @@ function PreferencesModal({
   language: Language;
   onLanguageChange: (lang: Language) => void;
   authorizationSound: ReturnType<typeof useAuthorizationSound>;
+  themePreference: ReturnType<typeof useTheme>;
 }) {
   const [defaultView, setDefaultView] = useState<"blocks" | "terminal">(readDefaultAgentView());
   const t = translations[language];
@@ -4616,6 +4620,23 @@ function PreferencesModal({
           <div><span className="eyebrow">CONSOLE</span><h2 id="preferences-title">{t.settings}</h2></div>
           <button className="modal-close" onClick={onClose} aria-label={t.close}>×</button>
         </header>
+        <fieldset className="preference-field">
+          <legend>{t.theme}</legend>
+          <div className="theme-options">
+            {THEME_CHOICES.map((choice) => (
+              <label key={choice}>
+                <input
+                  type="radio"
+                  name="app-theme"
+                  checked={themePreference.choice === choice}
+                  onChange={() => themePreference.choose(choice)}
+                />
+                <span className="theme-swatch" data-swatch={choice} aria-hidden="true" />
+                {t.themeNames[choice]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <fieldset className="preference-field">
           <legend>{t.language}</legend>
           <label>
@@ -6989,11 +7010,13 @@ function SessionList({
   identity,
   onLogout,
   authorizationSound,
+  themePreference,
 }: {
   onOpen: (session: Session, directoryPath?: string) => void;
   identity: Identity;
   onLogout: () => void;
   authorizationSound: ReturnType<typeof useAuthorizationSound>;
+  themePreference: ReturnType<typeof useTheme>;
 }) {
   const observeAuthorizations = authorizationSound.observe;
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -7967,6 +7990,7 @@ function SessionList({
           language={language}
           onLanguageChange={chooseLanguage}
           authorizationSound={authorizationSound}
+          themePreference={themePreference}
         />
       )}
       {showRecovery && <RecoveryModal onClose={() => setShowRecovery(false)} onRestored={openRestoredSession} />}
@@ -8000,6 +8024,7 @@ function Console({
   draft,
   onDraftChange,
   observeAuthorizations,
+  terminalAppearance,
 }: {
   session: Session;
   initialDirectoryPath?: string;
@@ -8011,6 +8036,7 @@ function Console({
   draft: string;
   onDraftChange: (draft: string) => void;
   observeAuthorizations: (statuses: AgentStatus[]) => void;
+  terminalAppearance: TerminalAppearance;
 }) {
   const [content, setContent] = useState("");
   const contentRef = useRef(content);
@@ -8037,6 +8063,7 @@ function Console({
   const activeFontOffset = mobileOutput ? outputFontOffset : 0;
   const terminalFontSize = DEFAULT_TERMINAL_FONT_SIZE + activeFontOffset;
   const terminalFontSizeRef = useRef(terminalFontSize);
+  const terminalAppearanceRef = useRef(terminalAppearance);
   useEffect(() => {
     window.localStorage.setItem(OUTPUT_FONT_OFFSET_KEY, String(outputFontOffset));
   }, [outputFontOffset]);
@@ -8476,12 +8503,7 @@ function Console({
         // animare — specie percepibile col drag touch su mobile.
         smoothScrollDuration: 120,
         fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-        theme: {
-          background: "#101713",
-          foreground: "#e9f2ec",
-          cursor: "#9be5b3",
-          selectionBackground: "#41664d88",
-        },
+        ...terminalAppearanceRef.current,
       });
       const fitAddon = new FitAddon();
       terminal.loadAddon(fitAddon);
@@ -8575,6 +8597,11 @@ function Console({
     terminal.options.fontSize = terminalFontSize;
     applyTerminalFitRef.current?.();
   }, [terminalFontSize]);
+
+  useEffect(() => {
+    terminalAppearanceRef.current = terminalAppearance;
+    if (terminalRef.current) terminalRef.current.options = terminalAppearance;
+  }, [terminalAppearance]);
 
   useEffect(() => {
     if (outputMode !== "terminal" || !terminalRef.current) return;
@@ -9870,6 +9897,7 @@ export default function App() {
   const [recentSessions, setRecentSessions] = useState<Session[]>(readRecentSessions);
   const [identity, setIdentity] = useState<Identity | null | undefined>(undefined);
   const authorizationSound = useAuthorizationSound(identity != null);
+  const themePreference = useTheme();
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
@@ -9986,9 +10014,18 @@ export default function App() {
           draft={draftsBySession[active.id] ?? ""}
           onDraftChange={(draft) => setSessionDraft(active.id, draft)}
           observeAuthorizations={authorizationSound.observe}
+          terminalAppearance={TERMINAL_APPEARANCES[themePreference.resolved]}
         />
       )
-      : <SessionList identity={identity} onOpen={openSession} onLogout={() => setIdentity(null)} authorizationSound={authorizationSound} />;
+      : (
+        <SessionList
+          identity={identity}
+          onOpen={openSession}
+          onLogout={() => setIdentity(null)}
+          authorizationSound={authorizationSound}
+          themePreference={themePreference}
+        />
+      );
   }
   return (
     <MarkdownEditorProvider canEdit={identity != null && identity.role !== "viewer"}>

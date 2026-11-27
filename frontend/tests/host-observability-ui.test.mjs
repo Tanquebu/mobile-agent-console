@@ -162,10 +162,10 @@ test("la priorità decide se un container fermo è un allarme o una decisione", 
   assert.match(verdict, /info: issues\.filter\(\(issue\) => issue\.severity === "info"\)\.length/);
   assert.match(verdict, /\{counts\.info\} non critici fermi/);
   // lo stesso stato è rosso per uno strategico e informativo per uno opzionale
-  assert.match(styles, /\.host-container-state\.priority-optional:not\(\.state-running\)[^{]*\{ color: #8ec7e8/);
-  assert.match(styles, /\.host-container-state\.priority-essential:not\(\.state-running\)[^{]*\{ color: #ffaaa0/);
+  assert.match(styles, /\.host-container-state\.priority-optional:not\(\.state-running\)[^{]*\{ color: var\(--theme-info-text, #8ec7e8\)/);
+  assert.match(styles, /\.host-container-state\.priority-essential:not\(\.state-running\)[^{]*\{ color: var\(--theme-danger-text, #ffaaa0\)/);
   // non accertato non è un allarme: resta neutro qualunque sia la priorità
-  assert.match(styles, /\.host-container-state\.state-unknown \{ color: #a8b6ac/);
+  assert.match(styles, /\.host-container-state\.state-unknown \{ color: var\(--theme-secondary, #a8b6ac\)/);
   assert.match(styles, /priority-essential:not\(\.state-running\):not\(\.state-starting\):not\(\.state-unknown\)/);
 });
 

@@ -275,6 +275,15 @@ export const translations = {
 
     // Preferences & Settings
     settings: "Preferenze",
+    theme: "Tema",
+    themeNames: {
+      dark: "Scuro",
+      light: "Chiaro",
+      contrast: "Alto contrasto",
+      midnight: "Mezzanotte",
+      phosphor: "Fosforo ambra",
+      system: "Segui il sistema",
+    },
     defaultView: "Vista predefinita agenti",
     blocksView: "Blocchi",
     terminalView: "Terminale",
@@ -565,6 +574,15 @@ export const translations = {
 
     // Preferences & Settings
     settings: "Preferences",
+    theme: "Theme",
+    themeNames: {
+      dark: "Dark",
+      light: "Light",
+      contrast: "High contrast",
+      midnight: "Midnight",
+      phosphor: "Amber Phosphor",
+      system: "Follow system",
+    },
     defaultView: "Default agent view",
     blocksView: "Blocks",
     terminalView: "Terminal",

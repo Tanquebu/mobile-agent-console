@@ -316,7 +316,7 @@ test("il controllo preferiti delle directory è riconoscibile anche visivamente 
   const i18n = readFileSync(new URL("../src/i18n.ts", import.meta.url), "utf8");
   assert.match(directoryModal, /className="directory-favorite-hint"/);
   assert.match(directoryModal, /favoriteDirectoryHint/);
-  assert.match(styles, /\.directory-icon-btn\.preview-favorite-toggle \{[^}]*color: #f5d66f;/);
+  assert.match(styles, /\.directory-icon-btn\.preview-favorite-toggle \{[^}]*color: var\(--theme-warning-text, #f5d66f\);/);
   assert.match(i18n, /favoriteDirectoryHint: "Tocca la stella dorata/);
 });
 
