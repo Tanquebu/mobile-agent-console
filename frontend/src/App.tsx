@@ -3,7 +3,6 @@ import { StorageInventoryPanel } from "./StorageInventoryPanel";
 import { Dictation } from "./Dictation";
 import { FormEvent, ReactNode, TextareaHTMLAttributes, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
-import type { FitAddon } from "@xterm/addon-fit";
 import {
   ApiError,
   AgentStatus,
@@ -286,8 +285,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Accesso diretto alle sessioni riprese",
-  description: "Quando ripristini una sessione dall’archivio o dall’elenco di recupero, la console si apre direttamente nella sessione.",
+  title: "Dimensione del testo della sessione su mobile",
+  description: "Usa A− e A+ nella barra dell’output per regolare il testo. La dimensione scelta viene ricordata nel browser.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -299,6 +298,10 @@ const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
 };
 
 const DEFAULT_AGENT_VIEW_KEY = "mac-default-agent-view";
+const OUTPUT_FONT_OFFSET_KEY = "mac-console-font-offset";
+const MIN_OUTPUT_FONT_OFFSET = -3;
+const MAX_OUTPUT_FONT_OFFSET = 7;
+const DEFAULT_TERMINAL_FONT_SIZE = 13;
 const DASHBOARD_DENSITY_KEY = "mac-dashboard-density";
 const RECENT_SESSIONS_KEY = "mac-recent-sessions";
 const ORCHESTRATOR_EXPANDED_KEY = "mac-orchestrator-expanded";
@@ -7983,6 +7986,17 @@ function Console({
   const [followingOutput, setFollowingOutput] = useState(true);
   const [showSpecialKeys, setShowSpecialKeys] = useState(false);
   const desktop = useMediaQuery("(min-width: 1100px)");
+  const mobileOutput = useMediaQuery("(max-width: 719px), (pointer: coarse)");
+  const [outputFontOffset, setOutputFontOffset] = useState(() => {
+    const stored = Number(window.localStorage.getItem(OUTPUT_FONT_OFFSET_KEY));
+    return Number.isInteger(stored) && stored >= MIN_OUTPUT_FONT_OFFSET && stored <= MAX_OUTPUT_FONT_OFFSET ? stored : 0;
+  });
+  const activeFontOffset = mobileOutput ? outputFontOffset : 0;
+  const terminalFontSize = DEFAULT_TERMINAL_FONT_SIZE + activeFontOffset;
+  const terminalFontSizeRef = useRef(terminalFontSize);
+  useEffect(() => {
+    window.localStorage.setItem(OUTPUT_FONT_OFFSET_KEY, String(outputFontOffset));
+  }, [outputFontOffset]);
   const [leftPanelOpen, setLeftPanelOpen] = usePersistedPanel(LEFT_PANEL_KEY);
   const [rightPanelOpen, setRightPanelOpen] = usePersistedPanel(RIGHT_PANEL_KEY);
   const [showToolsActions, setShowToolsActions] = useState(false);
@@ -8118,7 +8132,7 @@ function Console({
   }
   const fileInputRef = useRef<HTMLInputElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
-  const fitAddonRef = useRef<FitAddon | null>(null);
+  const applyTerminalFitRef = useRef<(() => void) | null>(null);
   const terminalContainerRef = useRef<HTMLDivElement | null>(null);
   const previousFitRef = useRef("");
   const redrawingTerminalRef = useRef(false);
@@ -8426,7 +8440,7 @@ function Console({
       const terminal = new Terminal({
         disableStdin: true,
         convertEol: true,
-        fontSize: 13,
+        fontSize: terminalFontSizeRef.current,
         // Di default (0) xterm.js scrolla a scatti, riga per riga, invece di
         // animare — specie percepibile col drag touch su mobile.
         smoothScrollDuration: 120,
@@ -8442,7 +8456,6 @@ function Console({
       terminal.loadAddon(fitAddon);
       terminal.open(container);
       terminalRef.current = terminal;
-      fitAddonRef.current = fitAddon;
       // Uno snapshot può già essere arrivato (setContent) mentre il chunk
       // xterm.js era ancora in scaricamento: l'effetto di scrittura lo
       // avrebbe ignorato perché terminalRef.current era ancora nullo, e
@@ -8482,6 +8495,7 @@ function Console({
           });
         }, 750);
       };
+      applyTerminalFitRef.current = applyFit;
       applyFit();
       const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(applyFit);
       observer?.observe(container);
@@ -8512,7 +8526,7 @@ function Console({
         if (resizeTimer) clearTimeout(resizeTimer);
         terminal.dispose();
         terminalRef.current = null;
-        fitAddonRef.current = null;
+        applyTerminalFitRef.current = null;
       };
     })();
 
@@ -8522,6 +8536,14 @@ function Console({
       disposeInner?.();
     };
   }, [outputMode, session.id, paneId]);
+
+  useEffect(() => {
+    terminalFontSizeRef.current = terminalFontSize;
+    const terminal = terminalRef.current;
+    if (!terminal || terminal.options.fontSize === terminalFontSize) return;
+    terminal.options.fontSize = terminalFontSize;
+    applyTerminalFitRef.current?.();
+  }, [terminalFontSize]);
 
   useEffect(() => {
     if (outputMode !== "terminal" || !terminalRef.current) return;
@@ -8665,7 +8687,7 @@ function Console({
     if (followingOutput && outputRef.current) {
       outputRef.current.scrollTop = outputRef.current.scrollHeight;
     }
-  }, [content, history, opencodeHistory, followingOutput, outputMode]);
+  }, [content, history, opencodeHistory, followingOutput, outputMode, activeFontOffset]);
 
   function updateScrollMode() {
     const output = outputRef.current;
@@ -9370,7 +9392,10 @@ function Console({
           onArchived={onSessionEnded}
         />
       )}
-      <section className={`output-wrap ${fullscreenOutput ? "fullscreen" : ""}`}>
+      <section
+        className={`output-wrap ${fullscreenOutput ? "fullscreen" : ""}`}
+        style={{ "--output-font-offset": `${activeFontOffset}px` } as React.CSSProperties}
+      >
         <div className="output-label">
           <div className="output-controls">
             <button
@@ -9382,6 +9407,26 @@ function Console({
             >
               {fullscreenOutput ? "⤡" : "⤢"}
             </button>
+            {mobileOutput && (
+              <span className="output-font-controls" role="group" aria-label={t.outputFontSize}>
+                <button
+                  type="button"
+                  aria-label={t.decreaseOutputFont}
+                  disabled={outputFontOffset === MIN_OUTPUT_FONT_OFFSET}
+                  onClick={() => setOutputFontOffset((value) => Math.max(MIN_OUTPUT_FONT_OFFSET, value - 1))}
+                >
+                  A−
+                </button>
+                <button
+                  type="button"
+                  aria-label={t.increaseOutputFont}
+                  disabled={outputFontOffset === MAX_OUTPUT_FONT_OFFSET}
+                  onClick={() => setOutputFontOffset((value) => Math.min(MAX_OUTPUT_FONT_OFFSET, value + 1))}
+                >
+                  A+
+                </button>
+              </span>
+            )}
             {agenticView && (
               <span className="output-mode" role="group" aria-label="Vista output">
                 <button

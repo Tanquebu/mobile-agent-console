@@ -189,6 +189,25 @@ try {
 
   await page.goto(baseUrl);
   await page.locator("button.session-card", { hasText: "osservabilità" }).click();
+  const decreaseFont = page.getByRole("button", { name: "Diminuisci dimensione del testo" });
+  const increaseFont = page.getByRole("button", { name: "Aumenta dimensione del testo" });
+  const blockText = page.locator(".output .chat-markdown").first();
+  const fontSize = (locator) => locator.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+  const defaultBlockSize = await fontSize(blockText);
+  for (let step = 0; step < 3; step += 1) await decreaseFont.click();
+  assert.equal(await decreaseFont.isDisabled(), true);
+  assert.ok(Math.abs(await fontSize(blockText) - (defaultBlockSize - 3)) < 0.01);
+  for (let step = 0; step < 10; step += 1) await increaseFont.click();
+  assert.equal(await increaseFont.isDisabled(), true);
+  assert.ok(Math.abs(await fontSize(blockText) - (defaultBlockSize + 7)) < 0.01);
+  for (let step = 0; step < 6; step += 1) await decreaseFont.click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await increaseFont.waitFor({ state: "hidden" });
+  assert.equal(await fontSize(blockText), defaultBlockSize);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await increaseFont.waitFor();
+  assert.ok(Math.abs(await fontSize(blockText) - (defaultBlockSize + 1)) < 0.01);
+
   const composer = page.getByPlaceholder("Scrivi o incolla un prompt…");
   await composer.fill("bozza prima sessione");
 
@@ -383,6 +402,7 @@ try {
   await page.locator(".history-notice", { hasText: "Cronologia parziale" }).waitFor();
   await page.getByRole("button", { name: "Cronologia", exact: true }).click();
   await page.getByText("Messaggio storico Codex numero 39", { exact: true }).waitFor();
+  assert.equal(await fontSize(page.locator(".history-blocks .chat-block > pre").first()), 14);
   // Il dialogo live non fa parte della cronologia: deve restare leggibile
   // per intero anche con storico attivo e su un telefono da 320px.
   waitingAuthorization = true;
@@ -390,6 +410,7 @@ try {
   if (await specialActions.isVisible()) await page.getByRole("button", { name: "Funzioni", exact: true }).click();
   assert.equal(await page.locator(".follow-output").count(), 0, "il follow non deve coprire i pulsanti di autorizzazione");
   await page.getByRole("button", { name: "Espandi output a schermo intero" }).click();
+  assert.equal(await increaseFont.isVisible(), true);
   await page.locator(".auth-pending").screenshot({ path: "/tmp/mac-approval-card.png" });
   await page.getByRole("button", { name: "Riduci output", exact: true }).click();
   assert.ok(await page.locator(".auth-pending").evaluate(n => n.scrollWidth <= n.clientWidth));
@@ -399,6 +420,7 @@ try {
   await page.getByRole("button", { name: "Leggi richiesta completa" }).click();
   const screen = page.locator(".screen-text");
   await screen.waitFor();
+  assert.equal(await fontSize(screen.locator("pre")), 14);
   assert.equal(await screen.locator("pre").textContent(), longRequest);
   await page.waitForFunction(() => document.querySelector(".screen-text").scrollHeight > document.querySelector(".screen-text").clientHeight);
   await page.waitForTimeout(900);
@@ -411,8 +433,15 @@ try {
   assert.equal(await screen.evaluate((node) => node.scrollTop), oldTop);
   assert.equal(await screen.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
   assert.equal(commands.length, keysBeforeReading, "leggere non deve inviare tasti o autorizzazioni");
+  const initialTerminalResize = page.waitForResponse((response) => response.url().endsWith("/resize"));
   await page.getByRole("button", { name: "Terminale", exact: true }).click();
   await page.locator(".xterm-screen").waitFor();
+  const terminal = await page.locator(".xterm").elementHandle();
+  const initialColumns = (await initialTerminalResize).request().postDataJSON().columns;
+  const resizedTerminal = page.waitForResponse((response) => response.url().endsWith("/resize"));
+  await increaseFont.click();
+  assert.ok((await resizedTerminal).request().postDataJSON().columns < initialColumns);
+  assert.equal(await terminal.evaluate((node) => node.isConnected), true);
   const terminalContent = Array.from({ length: 150 }, (_, i) => `riga terminale ${i}`).join("\n");
   await page.evaluate((content) => window.__consoleSocket.onmessage({ data: JSON.stringify({ type: "snapshot", sequence_id: 4, content }) }), terminalContent);
   await page.locator(".xterm-screen").hover();

@@ -215,6 +215,9 @@ export const translations = {
     reduceOutput: "Riduci output",
     followOutput: "Segui output",
     loadingTerminal: "Carico il terminale…",
+    outputFontSize: "Dimensione del testo dell’output",
+    decreaseOutputFont: "Diminuisci dimensione del testo",
+    increaseOutputFont: "Aumenta dimensione del testo",
     loadingHistory: "Carico righe precedenti…",
     noSessions: "Nessuna sessione.",
 
@@ -496,6 +499,9 @@ export const translations = {
     reduceOutput: "Reduce output",
     followOutput: "Follow output",
     loadingTerminal: "Loading terminal…",
+    outputFontSize: "Output text size",
+    decreaseOutputFont: "Decrease text size",
+    increaseOutputFont: "Increase text size",
     loadingHistory: "Loading previous lines…",
     noSessions: "No sessions.",
 

@@ -331,11 +331,16 @@ h1 { margin: 3px 0 0; font-size: 2rem; letter-spacing: -.04em; }
 .output-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .fullscreen-toggle { min-height: 26px; min-width: 26px; border: 1px solid #344b3b; border-radius: 8px; padding: 0 6px; background: #101713; color: #91a397; font-size: .85rem; line-height: 1; }
 .fullscreen-toggle[aria-pressed="true"] { background: #25382b; color: #9be5b3; }
+.output-font-controls { display: inline-flex; flex: none; gap: 4px; }
+.output-font-controls button { width: 44px; min-height: 44px; border: 1px solid #344b3b; border-radius: 8px; background: #101713; color: #d2e3d7; font: 700 .85rem/1 system-ui, sans-serif; }
+.output-font-controls button:focus-visible { outline: 2px solid #9be5b3; outline-offset: 2px; }
+.output-font-controls button:disabled { opacity: .45; cursor: default; }
 .output-mode { display: inline-flex; border: 1px solid #344b3b; border-radius: 8px; padding: 2px; background: #101713; }
 .output-mode button { min-height: 26px; border: 0; border-radius: 5px; padding: 2px 7px; background: transparent; color: #91a397; font-size: .62rem; font-weight: 750; }
 .output-mode button[aria-pressed="true"] { background: #25382b; color: #9be5b3; }
 .pane-selector { max-width: 58%; border: 1px solid #344b3b; border-radius: 8px; padding: 3px 6px; background: #18231c; color: #d7e5dc; font: inherit; }
 .output { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; touch-action: pan-y; margin: 0; padding: 16px 16px 28px; border: 1px solid #263b2d; border-radius: 16px; background: #090d0a; color: #d7e5dc; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.output-wrap .output { font-size: calc(13px + var(--output-font-offset)); }
 .screen-text { white-space: normal; }
 .screen-text > pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; user-select: text; }
 .chat-blocks { display: flex; flex-direction: column; gap: 10px; white-space: normal; }
@@ -358,7 +363,7 @@ h1 { margin: 3px 0 0; font-size: 2rem; letter-spacing: -.04em; }
 .auth-pending-icon { flex: 0 0 32px; display: grid; place-items: center; height: 32px; border: 1px solid #665333; border-radius: 10px; background: #3a301d; font-size: .95rem; }
 .auth-pending-preview { margin-top: 14px; padding: 10px 12px; border: 1px solid #51452e; border-radius: 10px; background: #111610; }
 .auth-pending-preview > span { display: block; margin-bottom: 6px; color: #b9ab94; font-size: .65rem; font-weight: 650; }
-.auth-pending-preview > pre { max-height: 140px; overflow: auto; margin: 0; color: #e6e4db; white-space: pre-wrap; overflow-wrap: anywhere; font: .75rem/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.auth-pending-preview > pre { max-height: 140px; overflow: auto; margin: 0; color: #e6e4db; white-space: pre-wrap; overflow-wrap: anywhere; font: calc(.75rem + var(--output-font-offset, 0px))/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .auth-pending-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .auth-pending-actions button { min-height: 44px; min-width: 0; padding: 10px 12px; border: 1px solid #4c5545; border-radius: 10px; background: #252e23; color: #dfe8dc; font: 600 .75rem/1.35 system-ui, sans-serif; cursor: pointer; }
 .auth-pending-actions button:focus-visible { outline: 2px solid #f0cf70; outline-offset: 3px; }
@@ -389,12 +394,12 @@ h1 { margin: 3px 0 0; font-size: 2rem; letter-spacing: -.04em; }
 .chat-toggle { min-height: 28px; border: 1px solid #3a5142; border-radius: 8px; padding: 2px 8px; background: #1b2820; color: #9be5b3; font-size: .66rem; font-weight: 700; }
 .chat-toggle:hover { background: #25382b; }
 .chat-block > pre { margin: 0; color: inherit; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
-.chat-markdown { line-height: 1.55; color: inherit; font-size: .88rem; }
+.chat-markdown { line-height: 1.55; color: inherit; font-size: calc(.88rem + var(--output-font-offset, 0px)); }
 .chat-markdown p { margin: 0 0 8px; }
 .chat-markdown p:last-child { margin-bottom: 0; }
 .chat-markdown h4, .chat-markdown h5 { margin: 10px 0 6px; font-weight: 700; color: #d7e5dc; }
-.chat-markdown h4 { font-size: .95rem; }
-.chat-markdown h5 { font-size: .88rem; }
+.chat-markdown h4 { font-size: calc(.95rem + var(--output-font-offset, 0px)); }
+.chat-markdown h5 { font-size: inherit; }
 .chat-markdown ul, .chat-markdown ol { margin: 0 0 8px; padding-left: 20px; }
 .chat-markdown li { margin-bottom: 4px; }
 .chat-markdown blockquote { margin: 0 0 8px; border-left: 3px solid #3a5142; padding: 4px 10px; color: #a9bcaf; background: #0d1510; }
@@ -403,7 +408,7 @@ h1 { margin: 3px 0 0; font-size: 2rem; letter-spacing: -.04em; }
 .chat-quote-copy:hover { background: #25382b; }
 .chat-quote-copy svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .chat-quote-feedback { font-size: .7rem; }
-.chat-markdown code { border-radius: 4px; padding: 2px 5px; background: #1f2f25; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .82rem; color: #b7f0cb; }
+.chat-markdown code { border-radius: 4px; padding: 2px 5px; background: #1f2f25; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(.82rem + var(--output-font-offset, 0px)); color: #b7f0cb; }
 .chat-markdown a { color: #5ce68f; text-decoration: underline; text-underline-offset: 2px; }
 .chat-markdown a:hover { color: #8cf0b1; }
 .block-preview-link { display: inline; min-height: 0; border: 0; border-radius: 4px; padding: 0 2px; background: #183421; color: #75e49b; font: inherit; text-align: left; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; overflow-wrap: anywhere; cursor: pointer; }
@@ -419,7 +424,7 @@ h1 { margin: 3px 0 0; font-size: 2rem; letter-spacing: -.04em; }
 .block-file-card-ext { border-radius: 4px; padding: 1px 5px; background: #22332a; color: #9fe3b4; font-weight: 700; letter-spacing: .02em; }
 .chat-markdown hr { border: 0; border-top: 1px solid #2a3c30; margin: 12px 0; }
 .chat-markdown .markdown-table-wrap { overflow-x: auto; margin: 0 0 8px; }
-.chat-markdown table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.chat-markdown table { width: 100%; border-collapse: collapse; font-size: calc(.82rem + var(--output-font-offset, 0px)); }
 .chat-markdown th, .chat-markdown td { border: 1px solid #2a3c30; padding: 5px 8px; text-align: left; vertical-align: top; }
 .chat-markdown th { background: #132019; color: #9fe3b4; font-weight: 600; }
 .chat-markdown tbody tr:nth-child(even) { background: #0e1610; }
@@ -428,7 +433,7 @@ h1 { margin: 3px 0 0; font-size: 2rem; letter-spacing: -.04em; }
 .chat-code-header span { text-transform: uppercase; font-weight: 700; }
 .chat-code-copy { border: 1px solid #344b3b; border-radius: 5px; padding: 1px 7px; background: #1b2820; color: #9be5b3; font-size: .65rem; font-weight: 700; }
 .chat-code-copy:hover { background: #25382b; }
-.chat-code-block pre { margin: 0; padding: 8px 10px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; line-height: 1.45; }
+.chat-code-block pre { margin: 0; padding: 8px 10px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(.8rem + var(--output-font-offset, 0px)); line-height: 1.45; }
 .chat-code-block code { background: transparent; padding: 0; color: inherit; font-size: inherit; }
 .history-notice { margin: 0; border: 1px solid #665b32; border-radius: 10px; padding: 8px 10px; background: #2a2514; color: #e8cf77; font-size: .75rem; }
 .output-waiting { margin: auto; color: #91a397; }
