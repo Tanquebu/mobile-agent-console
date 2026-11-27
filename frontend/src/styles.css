@@ -480,6 +480,11 @@ h1 { margin: 3px 0 0; font-size: 2rem; letter-spacing: -.04em; }
 textarea { width: 100%; resize: none; border: 1px solid var(--theme-control, #344b3b); border-radius: 14px; padding: 12px; outline: none; background: var(--theme-input, #18231c); color: var(--theme-heading, white); }
 textarea:focus { border-color: var(--theme-focus, #70b184); box-shadow: 0 0 0 3px var(--theme-focus-halo, #70b18420); }
 .actions { display: grid; grid-template-columns: 1fr 1fr 1fr 1.5fr; gap: 8px; margin-top: 8px; }
+.console:not(.desktop) .actions:has(> .dictation-toggle) {
+  grid-template-columns: repeat(4, minmax(44px, 1fr)) minmax(96px, 1.5fr);
+  gap: 5px;
+}
+.console:not(.desktop) .actions:has(> .dictation-toggle) > button { min-width: 0; padding-inline: 6px; }
 .actions button, .action-button { border: 0; border-radius: 12px; padding: 0 14px; background: var(--theme-primary, #75d493); color: var(--theme-primary-text, #092111); font-weight: 750; }
 .action-icon { display: block; width: 20px; height: 20px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .actions button.secondary, .action-button.secondary { border: 1px solid var(--theme-control, #3a5142); background: var(--theme-surface, #1b2820); color: var(--theme-text, #d2e3d7); }
@@ -1215,7 +1220,8 @@ textarea:focus { border-color: var(--theme-focus, #70b184); box-shadow: 0 0 0 3p
 }
 
 /* Dettatura effimera: anteprima e azioni restano nella bozza. */
-.dictation { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+.actions > .dictation { order: -1; grid-column: 1 / -1; flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.actions > .dictation[hidden] { display: none; }
 .dictation audio { width: 100%; max-width: 360px; height: 40px; }
 .dictation small { flex-basis: 100%; }
 .dictation label { display: flex; align-items: center; gap: .5rem; }
@@ -1330,8 +1336,6 @@ textarea:focus { border-color: var(--theme-focus, #70b184); box-shadow: 0 0 0 3p
   .console.desktop .textarea-expand-toggle svg { width: 16px; height: 16px; }
   .console.desktop .composer > small.attachment-error { margin-top: 4px; }
   .console.desktop .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
-  .console.desktop .actions .dictation { margin: 0; flex: 0 1 auto; }
-  .console.desktop .actions .dictation button { min-height: 44px; }
   .console.desktop .actions > button { min-height: 44px; }
   .console.desktop .actions > button.secondary { flex: 0 0 44px; width: 44px; padding: 0; }
   .console.desktop .actions > button[type="submit"] { margin-left: auto; padding: 0 22px; }

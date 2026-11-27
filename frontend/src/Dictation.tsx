@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, fetchConfig, transcribeAudio, type DictationProgress } from "./api";
 
 type Phase = "idle" | "permission" | "recording" | "ready" | "transcribing";
@@ -12,6 +12,7 @@ export function Dictation({ disabled, onTranscript, onBusy, sentRevision }: {
   onTranscript: (text: string) => boolean;
   onBusy: (busy: boolean) => void;
 }) {
+  const panelId = useId();
   const [enabled, setEnabled] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
@@ -145,30 +146,46 @@ export function Dictation({ disabled, onTranscript, onBusy, sentRevision }: {
   }
 
   if (!enabled) return null;
-  return <div className="dictation" aria-label="Dettatura del messaggio">
-    {phase === "idle" ? <button type="button" className="secondary" disabled={disabled || !supported} onClick={() => void start()}>
-      🎙 Detta messaggio
-    </button> : <>
-      <span role="status">{phase === "permission" ? "Attendo il microfono…" : phase === "recording"
-        ? `Registrazione ${seconds}/${MAX_SECONDS} s` : phase === "transcribing" ? (progress.phase === "uploading" ? "Caricamento audio…"
-          : progress.phase === "preparing" ? "Preparazione audio…"
-          : progress.percent == null ? "Trascrizione locale in corso…" : `Trascrizione: ${progress.percent}%`) : "Registrazione pronta"}</span>
-      {phase === "transcribing" && <progress
-        className="dictation-progress" aria-label="Avanzamento trascrizione" max={100}
-        value={progress.phase === "transcribing" ? progress.percent ?? undefined : undefined}
-      />}
-      {phase === "recording" && <button type="button" onClick={stop}>Ferma registrazione</button>}
-      {phase === "ready" && <>
-        {url && <audio controls src={url} aria-label="Riascolta la dettatura" />}
-        <label>Lingua <select value={language} onChange={(event) => setLanguage(event.target.value)}>
-          <option value="it">Italiano</option><option value="en">English</option><option value="auto">Automatica</option>
-        </select></label>
-        <button type="button" disabled={disabled} onClick={() => void transcribe()}>Trascrivi nella bozza</button>
+  const panelOpen = phase !== "idle" || !supported || Boolean(error || notice);
+  return <>
+    <button
+      type="button"
+      className="secondary dictation-toggle"
+      aria-label="Detta messaggio"
+      title="Detta messaggio"
+      aria-controls={panelId}
+      aria-expanded={panelOpen}
+      disabled={disabled || !supported || phase !== "idle"}
+      onClick={() => void start()}
+    >
+      <svg className="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <rect x="9" y="2" width="6" height="13" rx="3" />
+        <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" />
+      </svg>
+    </button>
+    <div id={panelId} className="dictation" aria-label="Dettatura del messaggio" hidden={!panelOpen}>
+      {phase !== "idle" && <>
+        <span role="status">{phase === "permission" ? "Attendo il microfono…" : phase === "recording"
+          ? `Registrazione ${seconds}/${MAX_SECONDS} s` : phase === "transcribing" ? (progress.phase === "uploading" ? "Caricamento audio…"
+            : progress.phase === "preparing" ? "Preparazione audio…"
+            : progress.percent == null ? "Trascrizione locale in corso…" : `Trascrizione: ${progress.percent}%`) : "Registrazione pronta"}</span>
+        {phase === "transcribing" && <progress
+          className="dictation-progress" aria-label="Avanzamento trascrizione" max={100}
+          value={progress.phase === "transcribing" ? progress.percent ?? undefined : undefined}
+        />}
+        {phase === "recording" && <button type="button" onClick={stop}>Ferma registrazione</button>}
+        {phase === "ready" && <>
+          {url && <audio controls src={url} aria-label="Riascolta la dettatura" />}
+          <label>Lingua <select value={language} onChange={(event) => setLanguage(event.target.value)}>
+            <option value="it">Italiano</option><option value="en">English</option><option value="auto">Automatica</option>
+          </select></label>
+          <button type="button" disabled={disabled} onClick={() => void transcribe()}>Trascrivi nella bozza</button>
+        </>}
+        <button type="button" className="secondary" onClick={cancel}>Annulla dettatura</button>
       </>}
-      <button type="button" className="secondary" onClick={cancel}>Annulla dettatura</button>
-    </>}
-    {!supported && <small>Il microfono richiede HTTPS e un browser con registrazione audio.</small>}
-    {error && <small className="attachment-error" role="alert">{error}</small>}
-    {notice && <small role="status">{notice}</small>}
-  </div>;
+      {!supported && <small>Il microfono richiede HTTPS e un browser con registrazione audio.</small>}
+      {error && <small className="attachment-error" role="alert">{error}</small>}
+      {notice && <small role="status">{notice}</small>}
+    </div>
+  </>;
 }

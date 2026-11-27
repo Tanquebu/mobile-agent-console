@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 const browser = await chromium.launch({ executablePath: process.env.MAC_BROWSER_EXECUTABLE || undefined });
 const base = process.env.MAC_BROWSER_BASE_URL || "http://127.0.0.1:4175";
 try {
-  const context = await browser.newContext({ locale: "it-IT", viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ locale: "it-IT", viewport: { width: 320, height: 844 } });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   await page.addInitScript(() => {
@@ -80,13 +80,37 @@ try {
   await page.goto(base);
   await page.locator("button.session-card", { hasText: "Prima" }).click();
   const draft = page.getByPlaceholder("Scrivi o incolla un prompt…");
-  const start = () => page.getByRole("button", { name: "Detta messaggio" }).click();
+  const microphone = page.getByRole("button", { name: "Detta messaggio" });
+  const start = () => microphone.click();
   const stop = () => page.getByRole("button", { name: "Ferma registrazione" }).click();
   const transcribe = () => page.getByRole("button", { name: "Trascrivi nella bozza" }).click();
   const cancel = () => page.getByRole("button", { name: "Annulla dettatura" }).click();
   await draft.fill("Bozza originale");
-  await start(); await stop();
+  await microphone.waitFor();
+  assert.equal(await page.locator(".composer .actions").getByRole("button", { name: "Detta messaggio" }).count(), 1);
+  assert.equal((await microphone.innerText()).trim(), "");
+  assert.equal(await microphone.getAttribute("aria-expanded"), "false");
+  assert.equal(await page.locator(".dictation").isVisible(), false);
+  const toolbar = await page.locator(".composer .actions").evaluate((actions) => {
+    const buttons = [...actions.querySelectorAll(":scope > button")].map(button => button.getBoundingClientRect());
+    return {
+      count: buttons.length,
+      tops: new Set(buttons.map(button => button.top)).size,
+      widths: buttons.map(button => button.width),
+      fits: actions.scrollWidth <= actions.clientWidth,
+    };
+  });
+  assert.equal(toolbar.count, 5);
+  assert.equal(toolbar.tops, 1);
+  assert.ok(toolbar.widths.every(width => width >= 44));
+  assert.equal(toolbar.fits, true);
+  await start();
+  await page.getByRole("button", { name: "Ferma registrazione" }).waitFor();
+  assert.equal(await microphone.getAttribute("aria-expanded"), "true");
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await stop();
   await page.locator(".dictation audio").waitFor();
+  await page.setViewportSize({ width: 320, height: 844 });
   assert.ok(await page.evaluate(() => window.tracksStopped > 0));
   assert.equal(transcriptionCalls, 0);
   deferred = true;

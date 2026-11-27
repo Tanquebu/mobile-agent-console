@@ -288,8 +288,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Notifiche di feedback più precise",
-  description: "La console distingue le domande del prompt inviato dalle richieste di chiarimento dell’agente.",
+  title: "Microfono nella barra della sessione",
+  description: "Tocca l’icona del microfono nella barra in basso per avviare la dettatura.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -9744,7 +9744,6 @@ function Console({
             ))}
           </div>
         )}
-        {!desktop && identity.role !== "viewer" && dictationNode}
         {desktop ? (
           <ExpandableTextarea
             expanded={promptExpanded}
@@ -9801,7 +9800,6 @@ function Console({
           />
         )}
         <div className="actions">
-          {desktop && identity.role !== "viewer" && dictationNode}
           {!desktopLayout && (
             <button
               type="button"
@@ -9835,6 +9833,7 @@ function Console({
               </svg>
             )}
           </button>
+          {identity.role !== "viewer" && dictationNode}
           <button
             type="button"
             className="secondary enter-button"

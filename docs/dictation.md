@@ -1,7 +1,7 @@
 # Dettatura locale
 
-Il pulsante **Detta messaggio** nella bozza avvia il microfono. **Ferma
-registrazione** permette di riascoltare l'audio e scegliere Italiano,
+L'icona del microfono **Detta messaggio** nella barra in basso avvia la
+dettatura. **Ferma registrazione** permette di riascoltare l'audio e scegliere Italiano,
 English o riconoscimento automatico; **Trascrivi nella bozza** aggiunge il
 testo alla bozza corrente senza sostituirla. L'invio alla sessione rimane
 manuale. La registrazione termina automaticamente dopo 60 secondi.
