@@ -214,6 +214,26 @@ try {
   });
 
   await page.goto(baseUrl);
+  const quickGuide = page.getByRole("dialog", { name: "Guida rapida" });
+  await page.getByRole("button", { name: "Guida rapida" }).click();
+  await quickGuide.getByRole("heading", { name: "Istruzioni" }).waitFor();
+  await quickGuide.getByText(/premi il pulsante Enter/).waitFor();
+  assert.equal(await quickGuide.getByText("Finestra e riquadro tmux").count(), 0);
+  await page.keyboard.press("Escape");
+  await quickGuide.waitFor({ state: "detached" });
+
+  async function checkConsoleGuide() {
+    assert.equal(await page.locator(".output-controls").getByText("tmux 0.0", { exact: true }).count(), 0);
+    assert.equal(await page.locator(".composer").getByText(/Il testo non invia Enter/).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Invia testo", exact: true }).getAttribute("title"), null);
+    await page.getByRole("button", { name: "Enter", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Cambia sessione" }).click();
+    await page.getByRole("button", { name: "Guida rapida" }).click();
+    await quickGuide.getByText(/premi il pulsante Enter/).waitFor();
+    await quickGuide.getByText("Finestra e riquadro tmux").waitFor();
+    await quickGuide.getByText("0.0", { exact: true }).waitFor();
+    await quickGuide.getByRole("button", { name: "Chiudi" }).click();
+  }
   const lock = (count) => page.getByRole("button", { name: `Autorizzazioni in attesa: ${count}`, exact: true });
   const beepCount = () => page.evaluate(() => window.__authorizationBeeps);
   const soundPreference = page.getByRole("checkbox", { name: "Suono per nuove richieste di autorizzazione" });
@@ -238,6 +258,7 @@ try {
   await lock(1).waitFor();
 
   await page.locator("button.session-card", { hasText: "osservabilità" }).click();
+  await checkConsoleGuide();
   await lock(1).waitFor();
   assert.equal(await beepCount(), 1, "cambiare vista non ripete il suono della richiesta già nota");
   otherWaitingAuthorization = true;
@@ -285,6 +306,7 @@ try {
   assert.ok(Math.abs(await fontSize(blockText) - (defaultBlockSize + 7)) < 0.01);
   for (let step = 0; step < 6; step += 1) await decreaseFont.click();
   await page.setViewportSize({ width: 1280, height: 800 });
+  await checkConsoleGuide();
   await increaseFont.waitFor({ state: "hidden" });
   assert.equal(await fontSize(blockText), defaultBlockSize);
   await page.setViewportSize({ width: 320, height: 720 });

@@ -286,8 +286,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Avviso disco su una riga",
-  description: "In modalità compatta l’avviso di spazio disco in esaurimento occupa una sola riga. Scorri la riga per leggere tutte le misure.",
+  title: "Istruzioni della console nella guida rapida",
+  description: "Dal menu della sessione apri la guida rapida per trovare le istruzioni sul tasto Enter e le coordinate della finestra e del riquadro tmux.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -6937,6 +6937,53 @@ function HostView({ onBack }: { onBack: () => void }) {
   );
 }
 
+function QuickGuide({ onClose, pane }: { onClose: () => void; pane?: Pane }) {
+  const t = translations[readLanguage()];
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section className="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
+        <header>
+          <div>
+            <span id="help-title" className="eyebrow">{t.quickHelpTitle}</span>
+            <h2>Mobile Agent Console</h2>
+          </div>
+          <button type="button" className="modal-close" onClick={onClose} aria-label={t.close} autoFocus>×</button>
+        </header>
+        <section className="quick-guide-instructions">
+          <h3>{t.helpInstructions}</h3>
+          <ol>
+            {t.helpSteps.map(([title, description]) => (
+              <li key={title}><strong>{title}</strong> {description}</li>
+            ))}
+          </ol>
+        </section>
+        {pane && (
+          <p className="quick-guide-pane"><strong>{t.helpTmuxPane}</strong> <code>{pane.window_index}.{pane.pane_index}</code></p>
+        )}
+        <aside className="whats-new">
+          <span className="eyebrow">WHAT’S NEW</span>
+          <h3>{LATEST_RELEASE.title}</h3>
+          <p>{LATEST_RELEASE.description}</p>
+        </aside>
+      </section>
+    </div>
+  );
+}
+
 function SessionList({
   onOpen,
   identity,
@@ -7190,15 +7237,6 @@ function SessionList({
     };
   }, [showHost, showBudget]);
 
-  useEffect(() => {
-    if (!showHelp) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setShowHelp(false);
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [showHelp]);
-
   async function refreshSessions() {
     setSessions(await listSessions());
   }
@@ -7365,7 +7403,7 @@ function SessionList({
               {notifyEnabled ? "🔔" : "🔕"}
             </button>
           )}
-          <button className="help-button" onClick={() => setShowHelp(true)} aria-label="Help" title="Help">
+          <button className="help-button" onClick={() => setShowHelp(true)} aria-label={t.quickHelpTitle} title={t.quickHelpTitle}>
             ?
           </button>
           <span className="count">
@@ -7891,40 +7929,7 @@ function SessionList({
           </div>
         </section>
       </footer>
-      {showHelp && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setShowHelp(false);
-          }}
-        >
-          <section className="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
-            <header>
-              <div>
-                <span className="eyebrow">GUIDA RAPIDA</span>
-                <h2 id="help-title">Mobile Agent Console</h2>
-              </div>
-              <button className="modal-close" onClick={() => setShowHelp(false)} aria-label="Chiudi">
-                ×
-              </button>
-            </header>
-            <ol>
-              <li><strong>Crea o apri una sessione.</strong> Le sessioni continuano a vivere in tmux.</li>
-              <li><strong>Invia il prompt.</strong> Il testo e il tasto Enter restano azioni separate.</li>
-              <li><strong>Allega file.</strong> Immagini e documenti vengono referenziati tramite path.</li>
-              <li><strong>Controlla l’agente.</strong> Up, Down ed Esc sono disponibili nelle funzioni speciali.</li>
-              <li><strong>Consulta la directory.</strong> "Contenuto directory" elenca file e cartelle della sessione con copy rapido per nome.</li>
-              <li><strong>Interrompi con cautela.</strong> Ctrl-C ferma il processo; Termina chiude tutta la sessione.</li>
-            </ol>
-            <aside className="whats-new">
-              <span className="eyebrow">WHAT’S NEW</span>
-              <h3>{LATEST_RELEASE.title}</h3>
-              <p>{LATEST_RELEASE.description}</p>
-            </aside>
-          </section>
-        </div>
-      )}
+      {showHelp && <QuickGuide onClose={() => setShowHelp(false)} />}
       {showSnapshots && (
         <SnapshotModal
           sessions={sessions}
@@ -8175,6 +8180,7 @@ function Console({
   const previousFitRef = useRef("");
   const redrawingTerminalRef = useRef(false);
   const [showSwitcher, setShowSwitcher] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [switcherSessions, setSwitcherSessions] = useState<Session[]>([]);
   // Il contatore autorizzazioni chiede l'elenco sessioni (per i nomi) solo
   // alla prima apertura; da lì resta aggiornato col poll del menu.
@@ -9389,8 +9395,14 @@ function Console({
                 if (item.id !== session.id) onSwitch(item);
               }}
             />
-            {identity.role !== "viewer" && (
-              <div className="session-toolbar session-switcher-actions">
+            <div className="session-toolbar session-switcher-actions">
+              <button type="button" className="session-switcher-help" onClick={() => {
+                setShowSwitcher(false);
+                setShowHelp(true);
+              }}>
+                {t.quickHelpTitle}
+              </button>
+              {identity.role !== "viewer" && <>
                 <button
                   type="button"
                   disabled={terminatingSession}
@@ -9405,11 +9417,12 @@ function Console({
                   {t.closeCurrentSession}
                 </button>
                 {terminateSessionError && <p className="error" role="alert">{terminateSessionError}</p>}
-              </div>
-            )}
+              </>}
+            </div>
           </section>
         </div>
       )}
+      {showHelp && <QuickGuide onClose={() => setShowHelp(false)} pane={panes.find((pane) => pane.id === paneId)} />}
       {showArchiveSession && (
         <ArchiveSessionModal
           session={session}
@@ -9495,7 +9508,7 @@ function Console({
                 )}
               </span>
             )}
-            {panes.length > 1 ? (
+            {panes.length > 1 && (
               <select
                 className="pane-selector"
                 aria-label="Pane tmux"
@@ -9508,8 +9521,6 @@ function Console({
                   </option>
                 ))}
               </select>
-            ) : (
-              <span>{panes[0] ? `tmux ${panes[0].window_index}.${panes[0].pane_index}` : "tmux"}</span>
             )}
           </div>
         </div>
@@ -9811,7 +9822,6 @@ function Console({
           </button>
           <button
             type="submit"
-            title={desktop ? translations[readLanguage()].textNoEnterHint : undefined}
             disabled={
               connection === "closed"
               || (!draft && attachments.length === 0)
@@ -9825,7 +9835,6 @@ function Console({
         </div>
         {controlError && <small className="attachment-error">{controlError}</small>}
         {attachmentError && <small className="attachment-error">{attachmentError}</small>}
-        {!desktop && <small>{translations[readLanguage()].textNoEnterHint}</small>}
       </form>
       {desktopLayout && (
         <aside className={`console-sidebar console-sidebar-right${rightPanelOpen ? "" : " collapsed"}`} aria-label="Dettagli">
