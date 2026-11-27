@@ -285,8 +285,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Dimensione del testo della sessione su mobile",
-  description: "Usa A− e A+ nella barra dell’output per regolare il testo. La dimensione scelta viene ricordata nel browser.",
+  title: "Ripristino della dimensione del testo su mobile",
+  description: "Nella barra dell’output, A− e A+ regolano il testo e ↺ ripristina la dimensione predefinita. Il browser ricorda la scelta.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -9424,6 +9424,15 @@ function Console({
                   onClick={() => setOutputFontOffset((value) => Math.min(MAX_OUTPUT_FONT_OFFSET, value + 1))}
                 >
                   A+
+                </button>
+                <button
+                  type="button"
+                  aria-label={t.resetOutputFont}
+                  title={t.resetOutputFont}
+                  disabled={outputFontOffset === 0}
+                  onClick={() => setOutputFontOffset(0)}
+                >
+                  ↺
                 </button>
               </span>
             )}

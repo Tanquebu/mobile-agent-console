@@ -191,13 +191,21 @@ try {
   await page.locator("button.session-card", { hasText: "osservabilità" }).click();
   const decreaseFont = page.getByRole("button", { name: "Diminuisci dimensione del testo" });
   const increaseFont = page.getByRole("button", { name: "Aumenta dimensione del testo" });
+  const resetFont = page.getByRole("button", { name: "Ripristina la dimensione predefinita del testo" });
+  const fontButtons = await page.locator(".output-font-controls button").evaluateAll(
+    (buttons) => buttons.map((button) => [button.offsetWidth, button.offsetHeight]),
+  );
+  assert.deepEqual(fontButtons, [[36, 36], [36, 36], [36, 36]]);
+  assert.equal(await resetFont.isDisabled(), true);
   const blockText = page.locator(".output .chat-markdown").first();
   const fontSize = (locator) => locator.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
   const defaultBlockSize = await fontSize(blockText);
   for (let step = 0; step < 3; step += 1) await decreaseFont.click();
   assert.equal(await decreaseFont.isDisabled(), true);
   assert.ok(Math.abs(await fontSize(blockText) - (defaultBlockSize - 3)) < 0.01);
-  for (let step = 0; step < 10; step += 1) await increaseFont.click();
+  await resetFont.click();
+  assert.equal(await fontSize(blockText), defaultBlockSize);
+  for (let step = 0; step < 7; step += 1) await increaseFont.click();
   assert.equal(await increaseFont.isDisabled(), true);
   assert.ok(Math.abs(await fontSize(blockText) - (defaultBlockSize + 7)) < 0.01);
   for (let step = 0; step < 6; step += 1) await decreaseFont.click();
@@ -411,6 +419,7 @@ try {
   assert.equal(await page.locator(".follow-output").count(), 0, "il follow non deve coprire i pulsanti di autorizzazione");
   await page.getByRole("button", { name: "Espandi output a schermo intero" }).click();
   assert.equal(await increaseFont.isVisible(), true);
+  assert.equal(await resetFont.isVisible(), true);
   await page.locator(".auth-pending").screenshot({ path: "/tmp/mac-approval-card.png" });
   await page.getByRole("button", { name: "Riduci output", exact: true }).click();
   assert.ok(await page.locator(".auth-pending").evaluate(n => n.scrollWidth <= n.clientWidth));
@@ -441,6 +450,9 @@ try {
   const resizedTerminal = page.waitForResponse((response) => response.url().endsWith("/resize"));
   await increaseFont.click();
   assert.ok((await resizedTerminal).request().postDataJSON().columns < initialColumns);
+  const restoredTerminal = page.waitForResponse((response) => response.url().endsWith("/resize"));
+  await resetFont.click();
+  assert.ok((await restoredTerminal).request().postDataJSON().columns > initialColumns);
   assert.equal(await terminal.evaluate((node) => node.isConnected), true);
   const terminalContent = Array.from({ length: 150 }, (_, i) => `riga terminale ${i}`).join("\n");
   await page.evaluate((content) => window.__consoleSocket.onmessage({ data: JSON.stringify({ type: "snapshot", sequence_id: 4, content }) }), terminalContent);
@@ -453,6 +465,7 @@ try {
   assert.equal(await page.getByRole("button", { name: /Segui output/ }).isVisible(), true, "il ridisegno non deve riattivare il follow");
   await page.getByRole("button", { name: "Testo", exact: true }).click();
   await screen.waitFor();
+  assert.equal(await fontSize(screen.locator("pre")), 13);
 
   const openSessionMenu = page.getByRole("button", { name: "Cambia sessione" });
   const archiveAction = page.getByRole("button", { name: "Archivia sessione corrente" });
@@ -497,6 +510,7 @@ try {
   role = "viewer";
   await page.reload();
   await otherSession.click();
+  assert.equal(await resetFont.isDisabled(), true);
   await openSessionMenu.click();
   await page.getByRole("dialog", { name: "Cambia sessione" }).waitFor();
   assert.equal(await archiveAction.count(), 0);

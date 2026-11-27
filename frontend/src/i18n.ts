@@ -218,6 +218,7 @@ export const translations = {
     outputFontSize: "Dimensione del testo dell’output",
     decreaseOutputFont: "Diminuisci dimensione del testo",
     increaseOutputFont: "Aumenta dimensione del testo",
+    resetOutputFont: "Ripristina la dimensione predefinita del testo",
     loadingHistory: "Carico righe precedenti…",
     noSessions: "Nessuna sessione.",
 
@@ -502,6 +503,7 @@ export const translations = {
     outputFontSize: "Output text size",
     decreaseOutputFont: "Decrease text size",
     increaseOutputFont: "Increase text size",
+    resetOutputFont: "Restore default text size",
     loadingHistory: "Loading previous lines…",
     noSessions: "No sessions.",
 
