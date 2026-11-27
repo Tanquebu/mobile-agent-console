@@ -25,6 +25,22 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(7_000);
   await page.addInitScript(() => {
+    window.__authorizationBeeps = 0;
+    window.AudioContext = class extends window.AudioContext {
+      constructor() {
+        super();
+        window.__authorizationAudio = this;
+      }
+      createOscillator() {
+        const oscillator = super.createOscillator();
+        const start = oscillator.start.bind(oscillator);
+        oscillator.start = (when) => {
+          start(when);
+          window.__authorizationBeeps += 1;
+        };
+        return oscillator;
+      }
+    };
     class PreviewTestWebSocket {
       static OPEN = 1;
       static CLOSED = 3;
@@ -70,6 +86,7 @@ try {
   let role = "admin";
   let failTermination = false;
   let waitingAuthorization = false;
+  let otherWaitingAuthorization = false;
   let attachmentSequence = 0;
   let forceSessionExpired = false;
   let codexHistoryEnabled = false;
@@ -120,7 +137,16 @@ try {
     }
     if (path === "/api/v1/agent-statuses") {
       if (forceSessionExpired) return json(route, { detail: "Sessione scaduta" }, 401);
-      return json(route, { statuses: waitingAuthorization ? [{ session_id: "1", provider: "codex", state: "waiting_authorization", summary: "riepilogo abbreviato", detail: "Attende", permission_state: "standard", permission_detail: "Standard" }] : [] });
+      const pending = sessions.filter(({ id }) => id === "1" ? waitingAuthorization : otherWaitingAuthorization);
+      return json(route, { statuses: pending.map((session) => ({
+        session_id: session.id,
+        provider: session.current_command,
+        state: "waiting_authorization",
+        summary: "riepilogo abbreviato",
+        detail: "Attende",
+        permission_state: "standard",
+        permission_detail: "Standard",
+      })) });
     }
     if (path === "/api/v1/provider-rate-limits") return json(route, null);
     if (path === "/api/v1/orchestrator-state") return json(route, null);
@@ -188,7 +214,56 @@ try {
   });
 
   await page.goto(baseUrl);
+  const lock = (count) => page.getByRole("button", { name: `Autorizzazioni in attesa: ${count}`, exact: true });
+  const beepCount = () => page.evaluate(() => window.__authorizationBeeps);
+  const soundPreference = page.getByRole("checkbox", { name: "Suono per nuove richieste di autorizzazione" });
+  async function openPreferences() {
+    await page.getByRole("button", { name: "Altre azioni" }).click();
+    await page.getByRole("menuitem", { name: "Preferenze" }).click();
+    return page.getByRole("dialog", { name: "Preferenze" });
+  }
+  await lock(0).waitFor();
+  otherWaitingAuthorization = true;
+  await lock(1).waitFor();
+  assert.equal(await beepCount(), 0, "il suono è disattivato per impostazione predefinita");
+  const preferences = await openPreferences();
+  assert.equal(await soundPreference.isChecked(), false);
+  await soundPreference.check();
+  await page.waitForFunction(() => window.__authorizationAudio?.state === "running");
+  await preferences.getByRole("button", { name: "Chiudi", exact: true }).click();
+  waitingAuthorization = true;
+  await lock(2).waitFor();
+  assert.equal(await beepCount(), 1, "la dashboard suona per una nuova richiesta");
+  otherWaitingAuthorization = false;
+  await lock(1).waitFor();
+
   await page.locator("button.session-card", { hasText: "osservabilità" }).click();
+  await lock(1).waitFor();
+  assert.equal(await beepCount(), 1, "cambiare vista non ripete il suono della richiesta già nota");
+  otherWaitingAuthorization = true;
+  await lock(2).waitFor();
+  assert.equal(await beepCount(), 2, "la console suona anche quando chiede un'altra sessione");
+  await page.waitForResponse((response) => response.url().endsWith("/agent-statuses"));
+  assert.equal(await beepCount(), 2, "lo stesso stato non suona ai poll successivi");
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  waitingAuthorization = false;
+  otherWaitingAuthorization = false;
+  await lock(0).waitFor();
+  otherWaitingAuthorization = true;
+  await lock(1).waitFor();
+  assert.equal(await beepCount(), 2, "a console nascosta resta solo la notifica di sistema");
+  await page.evaluate(() => {
+    delete document.visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  otherWaitingAuthorization = false;
+  await lock(0).waitFor();
+  assert.equal(await beepCount(), 2);
+
   const decreaseFont = page.getByRole("button", { name: "Diminuisci dimensione del testo" });
   const increaseFont = page.getByRole("button", { name: "Aumenta dimensione del testo" });
   const resetFont = page.getByRole("button", { name: "Ripristina la dimensione predefinita del testo" });
@@ -400,6 +475,10 @@ try {
   forceSessionExpired = false;
   codexHistoryEnabled = true;
   await page.reload();
+  const restoredPreferences = await openPreferences();
+  assert.equal(await soundPreference.isChecked(), true);
+  await soundPreference.uncheck();
+  await restoredPreferences.getByRole("button", { name: "Chiudi", exact: true }).click();
   await page.locator("button.session-card", { hasText: "osservabilità" }).click();
   await page.getByRole("button", { name: "Blocchi", exact: true }).click();
   await page.locator(".history-notice", { hasText: "temporaneamente" }).waitFor();
@@ -415,6 +494,7 @@ try {
   // per intero anche con storico attivo e su un telefono da 320px.
   waitingAuthorization = true;
   await page.getByRole("button", { name: "Leggi richiesta completa" }).waitFor({ timeout: 8_000 });
+  assert.equal(await beepCount(), 0, "disattivando la preferenza si torna al silenzio");
   if (await specialActions.isVisible()) await page.getByRole("button", { name: "Funzioni", exact: true }).click();
   assert.equal(await page.locator(".follow-output").count(), 0, "il follow non deve coprire i pulsanti di autorizzazione");
   await page.getByRole("button", { name: "Espandi output a schermo intero" }).click();

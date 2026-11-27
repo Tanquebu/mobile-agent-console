@@ -276,6 +276,8 @@ export const translations = {
     blocksView: "Blocchi",
     terminalView: "Terminale",
     dashboardDensity: "Densità dashboard",
+    sounds: "Suoni",
+    authorizationSound: "Suono per nuove richieste di autorizzazione",
     extended: "Estesa",
     compact: "Compatta",
     
@@ -561,6 +563,8 @@ export const translations = {
     blocksView: "Blocks",
     terminalView: "Terminal",
     dashboardDensity: "Dashboard density",
+    sounds: "Sounds",
+    authorizationSound: "Sound for new authorization requests",
     extended: "Extended",
     compact: "Compact",
 

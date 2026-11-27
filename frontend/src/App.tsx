@@ -1,6 +1,7 @@
 import { RecoverableSession, listRecovery, restoreRecovery, dismissRecovery } from "./api";
 import { StorageInventoryPanel } from "./StorageInventoryPanel";
 import { Dictation } from "./Dictation";
+import { useAuthorizationSound } from "./useAuthorizationSound";
 import { FormEvent, ReactNode, TextareaHTMLAttributes, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
 import {
@@ -285,8 +286,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Ripristino della dimensione del testo su mobile",
-  description: "Nella barra dell’output, A− e A+ regolano il testo e ↺ ripristina la dimensione predefinita. Il browser ricorda la scelta.",
+  title: "Avviso sonoro per le richieste di autorizzazione",
+  description: "Attiva il suono nelle Preferenze per sentire un beep quando una sessione chiede un’autorizzazione e la console è in primo piano.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -3824,6 +3825,26 @@ function diskSpaceItemText(item: DiskSpaceState["filesystems"][number]): string 
   return `${item.label} ${formatSize(item.free_bytes)} liberi${percent}`;
 }
 
+function pollAgentStatuses(onUpdate: (statuses: AgentStatus[]) => void) {
+  let active = true;
+  let timer: number | undefined;
+  async function refresh() {
+    try {
+      const statuses = await listAgentStatuses();
+      if (active) onUpdate(statuses);
+    } catch {
+      // Un errore temporaneo lascia visibile l'ultimo stato noto.
+    } finally {
+      if (active) timer = window.setTimeout(refresh, 3_000);
+    }
+  }
+  void refresh();
+  return () => {
+    active = false;
+    window.clearTimeout(timer);
+  };
+}
+
 /**
  * Icona con contatore delle sessioni ferme su un dialogo di autorizzazione:
  * spenta a zero, accesa quando almeno un agente attende. Il click apre
@@ -4560,12 +4581,14 @@ function PreferencesModal({
   onDashboardDensityChange,
   language,
   onLanguageChange,
+  authorizationSound,
 }: {
   onClose: () => void;
   dashboardDensity: DashboardDensity;
   onDashboardDensityChange: (density: DashboardDensity) => void;
   language: Language;
   onLanguageChange: (lang: Language) => void;
+  authorizationSound: ReturnType<typeof useAuthorizationSound>;
 }) {
   const [defaultView, setDefaultView] = useState<"blocks" | "terminal">(readDefaultAgentView());
   const t = translations[language];
@@ -4647,6 +4670,19 @@ function PreferencesModal({
             {t.compact}
           </label>
         </fieldset>
+        {authorizationSound.supported && (
+          <fieldset className="preference-field">
+            <legend>{t.sounds}</legend>
+            <label>
+              <input
+                type="checkbox"
+                checked={authorizationSound.enabled}
+                onChange={(event) => authorizationSound.changeEnabled(event.target.checked)}
+              />
+              {t.authorizationSound}
+            </label>
+          </fieldset>
+        )}
         <p className="empty">
           Si applica alla prossima apertura di una sessione Codex/Claude; la
           vista Cronologia resta sempre raggiungibile dal toggle, quando
@@ -6896,11 +6932,14 @@ function SessionList({
   onOpen,
   identity,
   onLogout,
+  authorizationSound,
 }: {
   onOpen: (session: Session, directoryPath?: string) => void;
   identity: Identity;
   onLogout: () => void;
+  authorizationSound: ReturnType<typeof useAuthorizationSound>;
 }) {
+  const observeAuthorizations = authorizationSound.observe;
   const [sessions, setSessions] = useState<Session[]>([]);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
@@ -7082,24 +7121,11 @@ function SessionList({
   useEffect(() => {
     if (showHost) return;
     if (showBudget) return;
-    let active = true;
-    const refresh = () => {
-      listAgentStatuses()
-        .then((statuses) => {
-          if (!active) return;
-          setAgentStatusBySession(
-            Object.fromEntries(statuses.map((status) => [status.session_id, status])),
-          );
-        })
-        .catch(() => { /* lo stato euristico non blocca la dashboard */ });
-    };
-    refresh();
-    const interval = window.setInterval(refresh, 3_000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [showHost, showBudget]);
+    return pollAgentStatuses((statuses) => {
+      setAgentStatusBySession(Object.fromEntries(statuses.map((status) => [status.session_id, status])));
+      observeAuthorizations(statuses);
+    });
+  }, [showHost, showBudget, observeAuthorizations]);
 
   useEffect(() => {
     if (showHost || !restoreHostFocus) return;
@@ -7926,6 +7952,7 @@ function SessionList({
           onDashboardDensityChange={chooseDashboardDensity}
           language={language}
           onLanguageChange={chooseLanguage}
+          authorizationSound={authorizationSound}
         />
       )}
       {showRecovery && <RecoveryModal onClose={() => setShowRecovery(false)} onRestored={openRestoredSession} />}
@@ -7958,6 +7985,7 @@ function Console({
   identity,
   draft,
   onDraftChange,
+  observeAuthorizations,
 }: {
   session: Session;
   initialDirectoryPath?: string;
@@ -7968,6 +7996,7 @@ function Console({
   identity: Identity;
   draft: string;
   onDraftChange: (draft: string) => void;
+  observeAuthorizations: (statuses: AgentStatus[]) => void;
 }) {
   const [content, setContent] = useState("");
   const contentRef = useRef(content);
@@ -8149,23 +8178,10 @@ function Console({
   // contatore delle autorizzazioni in attesa condividono lo stesso poll,
   // sempre attivo: il contatore deve accendersi anche quando la sessione
   // aperta non è agentica.
-  useEffect(() => {
-    let active = true;
-    const refresh = () => {
-      listAgentStatuses()
-        .then((statuses) => {
-          if (!active) return;
-          setAgentStatusBySession(Object.fromEntries(statuses.map((status) => [status.session_id, status])));
-        })
-        .catch(() => { /* lo stato euristico non blocca la console */ });
-    };
-    refresh();
-    const interval = window.setInterval(refresh, 3_000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, []);
+  useEffect(() => pollAgentStatuses((statuses) => {
+    setAgentStatusBySession(Object.fromEntries(statuses.map((status) => [status.session_id, status])));
+    observeAuthorizations(statuses);
+  }), [observeAuthorizations]);
 
   useEffect(() => {
     if (!showSwitcher && !loadSwitcherSessions && !desktop) return;
@@ -9835,6 +9851,7 @@ export default function App() {
   const [draftsBySession, setDraftsBySession] = useState<Record<string, string>>({});
   const [recentSessions, setRecentSessions] = useState<Session[]>(readRecentSessions);
   const [identity, setIdentity] = useState<Identity | null | undefined>(undefined);
+  const authorizationSound = useAuthorizationSound(identity != null);
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
@@ -9950,9 +9967,10 @@ export default function App() {
           recentSessions={recentSessions.filter((item) => item.id !== active.id)}
           draft={draftsBySession[active.id] ?? ""}
           onDraftChange={(draft) => setSessionDraft(active.id, draft)}
+          observeAuthorizations={authorizationSound.observe}
         />
       )
-      : <SessionList identity={identity} onOpen={openSession} onLogout={() => setIdentity(null)} />;
+      : <SessionList identity={identity} onOpen={openSession} onLogout={() => setIdentity(null)} authorizationSound={authorizationSound} />;
   }
   return (
     <MarkdownEditorProvider canEdit={identity != null && identity.role !== "viewer"}>
