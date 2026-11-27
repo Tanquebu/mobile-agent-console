@@ -213,6 +213,10 @@
   border-bottom: 2px solid var(--theme-accent-line);
 }
 
+:root:is([data-theme="midnight"], [data-theme="phosphor"]) .shell > .topbar + .disk-alert {
+  margin-block-start: 8px;
+}
+
 :root[data-theme="phosphor"] :is(.topbar h1, .session-header-copy strong, .session-copy strong, .output-label) {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -227,7 +231,7 @@
 
 .theme-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 106px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
   gap: 6px;
 }
 
@@ -250,6 +254,11 @@
   flex: none;
   margin: 0;
   accent-color: var(--theme-primary, #75d493);
+}
+
+.theme-option-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .theme-swatch {

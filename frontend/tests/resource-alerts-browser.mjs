@@ -83,6 +83,25 @@ try {
     await page.getByRole("button", { name: "Aggiorna spazio disco" }).waitFor();
     assert.equal(await page.locator(".cpu-alert").count(), 1);
     const diskWarning = page.locator(".disk-alert").filter({ has: page.getByText("Spazio disco in esaurimento") });
+    for (const label of ["Mezzanotte", "Fosforo ambra"]) {
+      await page.getByRole("button", { name: "Altre azioni" }).click();
+      await page.getByRole("menuitem", { name: "Preferenze" }).click();
+      const preferences = page.getByRole("dialog", { name: "Preferenze" });
+      if (width === 320) await page.setViewportSize({ width: 448, height: 900 });
+      const namesFit = await preferences.locator(".theme-options label").evaluateAll(labels => labels.every(label => {
+        const range = document.createRange();
+        range.selectNodeContents(label.lastChild);
+        const bounds = label.getBoundingClientRect();
+        return [...range.getClientRects()].every(rect => rect.left >= bounds.left && rect.right <= bounds.right);
+      }));
+      assert.ok(namesFit, "i nomi dei temi restano nei riquadri delle Preferenze");
+      await preferences.getByRole("radio", { name: label, exact: true }).check();
+      await preferences.getByRole("button", { name: "Chiudi", exact: true }).click();
+      if (width === 320) await page.setViewportSize({ width, height: 900 });
+      const header = await page.locator(".topbar").boundingBox();
+      const warning = await diskWarning.boundingBox();
+      assert.ok(warning.y - (header.y + header.height) >= 8, `${label}: l’avviso disco deve essere separato dall’intestazione`);
+    }
     if (width === 320) {
       await assertSingleDiskWarningLine(diskWarning);
       assert.ok(await diskWarning.locator(".disk-warning-line").evaluate(node => {

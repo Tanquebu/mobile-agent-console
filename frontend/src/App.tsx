@@ -4632,7 +4632,7 @@ function PreferencesModal({
                   onChange={() => themePreference.choose(choice)}
                 />
                 <span className="theme-swatch" data-swatch={choice} aria-hidden="true" />
-                {t.themeNames[choice]}
+                <span className="theme-option-name">{t.themeNames[choice]}</span>
               </label>
             ))}
           </div>
