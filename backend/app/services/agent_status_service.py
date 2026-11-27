@@ -287,6 +287,30 @@ class AgentStatusService:
         return any(re.search(pattern, content, re.IGNORECASE) for pattern in patterns)
 
     @staticmethod
+    def _feedback_excerpt(before_prompt: list[str], prompt_marker: str) -> str:
+        # Il prompt precedente è l'eco del turno dell'utente. Le sue righe
+        # di continuazione sono più rientrate del marcatore; l'output
+        # successivo riparte allo stesso livello (o più a sinistra).
+        for index in range(len(before_prompt) - 1, -1, -1):
+            line = before_prompt[index]
+            stripped = line.lstrip()
+            if not stripped.startswith(prompt_marker):
+                continue
+            prompt_indent = len(line) - len(stripped)
+            remaining = before_prompt[index + 1 :]
+            output_start = next(
+                (
+                    offset
+                    for offset, candidate in enumerate(remaining)
+                    if len(candidate) - len(candidate.lstrip()) <= prompt_indent
+                ),
+                len(remaining),
+            )
+            before_prompt = remaining[output_start:]
+            break
+        return "\n".join(before_prompt[-4:])
+
+    @staticmethod
     def _count_subagents(provider: AgentProvider, lines: list[str]) -> int:
         # Solo Claude Code espone il pannello subagent del footer (verificato
         # sugli screenshot reali, vedi SUBAGENT_PANEL_ANCHOR sopra); per gli
@@ -373,20 +397,6 @@ class AgentStatusService:
                 subagent_count,
             )
         if prompt_index is not None:
-            before_prompt = "\n".join(
-                recent_lines[max(0, prompt_index - 4) : prompt_index]
-            )
-            if self._matches(FEEDBACK_REQUEST_PATTERNS, before_prompt):
-                return AgentStatus(
-                    provider,
-                    "waiting_input",
-                    "Attende feedback",
-                    changed_at,
-                    permission_state,
-                    permission_detail,
-                    summary,
-                    subagent_count,
-                )
             # Il prompt inattivo è il segnale più recente disponibile: un
             # marker attivo (parola generica come "working"/"thinking" o
             # "esc to interrupt") conta solo se compare *dopo* il prompt,
@@ -449,6 +459,22 @@ class AgentStatusService:
                         summary,
                         subagent_count,
                     )
+            # Cerca chiarimenti solo nell'output dell'ultimo turno. Il
+            # marcatore del prompt inviato può essere fuori da recent_lines
+            # quando la TUI ha distribuito il messaggio su più righe.
+            prompt_offset = len(nonempty) - len(recent_lines) + prompt_index
+            feedback_excerpt = self._feedback_excerpt(nonempty[:prompt_offset], prompt_line.lstrip()[0])
+            if self._matches(FEEDBACK_REQUEST_PATTERNS, feedback_excerpt):
+                return AgentStatus(
+                    provider,
+                    "waiting_input",
+                    "Attende feedback",
+                    changed_at,
+                    permission_state,
+                    permission_detail,
+                    summary,
+                    subagent_count,
+                )
             return AgentStatus(
                 provider,
                 "idle",

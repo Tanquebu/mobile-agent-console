@@ -288,8 +288,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Temi grafici per la console",
-  description: "Scegli un tema in Preferenze. Mezzanotte e Fosforo ambra sono pensati per screenshot e demo.",
+  title: "Notifiche di feedback più precise",
+  description: "La console distingue le domande del prompt inviato dalle richieste di chiarimento dell’agente.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {

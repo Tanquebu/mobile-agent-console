@@ -188,6 +188,45 @@ def test_agent_status_feedback_question_wins_over_active_word_before_prompt() ->
     assert status.state == "waiting_input"
 
 
+@pytest.mark.parametrize(
+    ("command", "prompt", "reply"),
+    [("codex", "›", "•"), ("claude", "❯", "●")],
+)
+def test_agent_status_distinguishes_prompt_questions_from_agent_clarifications(
+    command: str, prompt: str, reply: str,
+) -> None:
+    service = AgentStatusService()
+    # Il marcatore utente è fuori dalle otto righe recenti. La domanda
+    # nell'ultima riga rientrata resta comunque parte del prompt.
+    transcript = (
+        f"{reply} Un chiarimento del turno precedente?\n\n"
+        f"{prompt} Puoi controllare questo comportamento?\n"
+        + "  Contesto aggiuntivo.\n" * 8
+        + "\n  Fammi sapere: vale anche su mobile?\n\n"
+    )
+    for response, expected in (
+        ("", "idle"),
+        (f"{reply} Verifico il comportamento.\n\n", "idle"),
+        (f"{reply} Quale schermata devo controllare?\n\n", "waiting_input"),
+        (f"{reply} Dimmi come preferisci procedere.\n", "waiting_input"),
+    ):
+        status = service.classify("1", command, f"{transcript}{response}{prompt} ")
+        assert status is not None
+        assert status.state == expected
+
+
+def test_agent_status_keeps_live_activity_and_authorization_after_a_user_question() -> None:
+    service = AgentStatusService()
+    transcript = "› Puoi verificare?\n  Vale anche per me?\n\n"
+    for response, expected in (
+        ("• Quale configurazione è attiva?\n• Working (3s • esc to interrupt)", "active"),
+        ("Would you like to run this command?\n1. Yes, proceed", "waiting_authorization"),
+    ):
+        status = service.classify("1", "codex", f"{transcript}{response}\n› ")
+        assert status is not None
+        assert status.state == expected
+
+
 def test_agent_status_antigravity_prompt_first_guard_ignores_content_change() -> None:
     # Antigravity non ha ACTIVE_PATTERNS testuali (alt-screen, chrome
     # permanente): la presenza del prompt resta la guardia autorevole anche
