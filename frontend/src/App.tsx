@@ -286,8 +286,8 @@ const SESSION_NAME_HINT = "Usa lettere (anche accentate), numeri, trattini e spa
 const OPEN_DIRECTORY_EVENT = "mac:open-directory";
 
 const LATEST_RELEASE = {
-  title: "Avviso sonoro per le richieste di autorizzazione",
-  description: "Attiva il suono nelle Preferenze per sentire un beep quando una sessione chiede un’autorizzazione e la console è in primo piano.",
+  title: "Avviso disco su una riga",
+  description: "In modalità compatta l’avviso di spazio disco in esaurimento occupa una sola riga. Scorri la riga per leggere tutte le misure.",
 };
 
 const AGENT_STATE_ICON: Record<AgentStatus["state"], string> = {
@@ -3942,12 +3942,21 @@ function DiskSpaceAlert({ state, compact = false, onRefresh, readOnly }: {
   ].filter(Boolean).join(" o ");
   const title = `Soglia: ${threshold}. Rilevato ${formatDate(state.collected_at)}.`;
   const warning = alerting.length > 0;
+  const compactWarning = compact && warning;
+  const measurements = <>
+    {state.filesystems.map((item) => <span key={item.label}>{diskSpaceItemText(item)}</span>)}
+    {state.stale && <small>Dato non aggiornato: {formatDate(state.collected_at)}</small>}
+  </>;
   return (
-    <div className={`disk-alert ${warning ? "" : state.stale ? "stale" : "healthy"} ${compact ? "compact" : ""}`} role={warning ? "alert" : "status"} title={title}>
-      <strong>{warning ? "Spazio disco in esaurimento" : "Spazio libero su disco"}</strong>
+    <div className={`disk-alert ${warning ? "" : state.stale ? "stale" : "healthy"} ${compact ? "compact" : ""} ${compactWarning ? "compact-warning" : ""}`} role={warning ? "alert" : "status"} title={title}>
+      {compactWarning ? (
+        <div className="disk-warning-line" tabIndex={0}>
+          <strong>Spazio disco in esaurimento</strong>
+          {measurements}
+        </div>
+      ) : <strong>{warning ? "Spazio disco in esaurimento" : "Spazio libero su disco"}</strong>}
       <ResourceRefreshButton resource="disk" onRefresh={onRefresh} readOnly={readOnly} />
-      {state.filesystems.map((item) => <span key={item.label}>{diskSpaceItemText(item)}</span>)}
-      {state.stale && <small>Dato non aggiornato: {formatDate(state.collected_at)}</small>}
+      {!compactWarning && measurements}
     </div>
   );
 }

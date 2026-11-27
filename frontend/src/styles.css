@@ -1233,6 +1233,11 @@ textarea:focus { border-color: #70b184; box-shadow: 0 0 0 3px #70b18420; }
 .resource-refresh:disabled { opacity: .6; cursor: wait; }
 .resource-refresh.busy svg { animation: resource-refresh-spin 1s linear infinite; }
 .disk-alert .resource-refresh-error { color: #ffd8a8; }
+.disk-alert.compact-warning { align-items: center; }
+.disk-alert.compact-warning:has(.resource-refresh) { padding: 0 5px 0 10px; }
+.disk-warning-line { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.disk-warning-line > :not(:first-child)::before { content: " · "; white-space: pre; }
+.disk-alert.compact-warning .resource-refresh { position: static; flex: none; }
 @keyframes resource-refresh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .resource-refresh.busy svg { animation: none; } }
 

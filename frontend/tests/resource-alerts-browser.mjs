@@ -3,17 +3,29 @@ import { chromium } from "playwright";
 
 const base = process.env.MAC_BROWSER_BASE_URL || "http://127.0.0.1:4175";
 const browser = await chromium.launch({ headless: true, executablePath: process.env.MAC_BROWSER_EXECUTABLE || undefined });
+async function assertSingleDiskWarningLine(card) {
+  const line = card.locator(".disk-warning-line");
+  await line.waitFor();
+  assert.ok(await line.evaluate(node => {
+    const title = node.firstElementChild.getBoundingClientRect();
+    return [...node.children].every(child => {
+      const bounds = child.getBoundingClientRect();
+      return bounds.top >= title.top - 2 && bounds.bottom <= title.bottom + 2;
+    });
+  }), "l'avviso e tutte le misure occupano una sola riga");
+}
 try {
   for (const width of [320, 1440]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, locale: "it-IT", ignoreHTTPSErrors: true });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
-    await page.addInitScript(() => {
+    await page.addInitScript(compact => {
+      if (compact) localStorage.setItem("mac-dashboard-density", "compact");
       window.WebSocket = class {
         constructor() { setTimeout(() => { this.onopen?.({}); this.onmessage?.({ data: JSON.stringify({ type: "snapshot", sequence_id: 1, content: "Output di prova" }) }); }, 0); }
         close() {}
       };
-    });
+    }, width === 320);
     let critical = false;
     let stale = false;
     let viewer = false;
@@ -22,7 +34,10 @@ try {
     let refreshCalls = [];
     const cpu = () => ({ schema_version: 1, collected_at: new Date().toISOString(), available: true, cpu_count: 4, used_percent: critical ? 96 : 25, alert: critical });
     const disk = () => ({ schema_version: 1, collected_at: new Date().toISOString(), stale, min_free_bytes: 5368709120, max_used_percent: null,
-      filesystems: [{ label: "Sistema", available: true, total_bytes: 40000000000, free_bytes: critical ? 1000000000 : 20000000000, used_percent: critical ? 97 : 50, alert: critical, reasons: critical ? ["min_free"] : [] }] });
+      filesystems: [
+        { label: "Sistema", available: true, total_bytes: 40000000000, free_bytes: critical ? 1000000000 : 20000000000, used_percent: critical ? 97 : 50, alert: critical, reasons: critical ? ["min_free"] : [] },
+        { label: "Workspace", available: true, total_bytes: 40000000000, free_bytes: 10000000000, used_percent: 75, alert: false, reasons: [] },
+      ] });
     const json = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     await page.route("**/api/v1/**", async route => {
       const request = route.request();
@@ -67,6 +82,16 @@ try {
     await page.getByRole("button", { name: "Aggiorna misura CPU" }).waitFor();
     await page.getByRole("button", { name: "Aggiorna spazio disco" }).waitFor();
     assert.equal(await page.locator(".cpu-alert").count(), 1);
+    const diskWarning = page.locator(".disk-alert").filter({ has: page.getByText("Spazio disco in esaurimento") });
+    if (width === 320) {
+      await assertSingleDiskWarningLine(diskWarning);
+      assert.ok(await diskWarning.locator(".disk-warning-line").evaluate(node => {
+        node.scrollLeft = node.scrollWidth;
+        return node.scrollLeft > 0;
+      }), "le misure fuori schermo sono consultabili scorrendo");
+    } else {
+      assert.equal(await diskWarning.locator(".disk-warning-line").count(), 0);
+    }
     await page.screenshot({ path: "/tmp/mac-resource-dashboard.png" });
     assert.ok(await page.locator(".disk-alert").evaluateAll(nodes => nodes.every(n => n.getBoundingClientRect().right <= window.innerWidth && n.scrollWidth <= n.clientWidth)));
     await page.getByRole("button", { name: "Aggiorna misura CPU" }).click();
@@ -86,6 +111,7 @@ try {
     const consoleContainer = width < 1000 ? ".console-header" : ".console-sidebar-right";
     await page.locator(`${consoleContainer} .cpu-alert`).waitFor();
     assert.equal(await page.locator(`${consoleContainer} .disk-alert`).count(), 2);
+    await assertSingleDiskWarningLine(diskWarning);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     await page.screenshot({ path: "/tmp/mac-resource-alerts.png" });
     critical = false;
