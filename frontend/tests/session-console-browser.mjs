@@ -216,7 +216,7 @@ try {
   await page.goto(baseUrl);
   const quickGuide = page.getByRole("dialog", { name: "Guida rapida" });
   await page.getByRole("button", { name: "Guida rapida" }).click();
-  await quickGuide.getByRole("heading", { name: "Istruzioni" }).waitFor();
+  await quickGuide.getByRole("heading", { name: "Istruzioni", exact: true }).waitFor();
   await quickGuide.getByText(/premi il pulsante Enter/).waitFor();
   assert.equal(await quickGuide.getByText("Finestra e riquadro tmux").count(), 0);
   await page.keyboard.press("Escape");
