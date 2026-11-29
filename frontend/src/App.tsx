@@ -703,7 +703,11 @@ function PreviewPathText({
 
 function parseInlineTokens(text: string): InlineToken[] {
   const tokens: InlineToken[] = [];
-  const regex = /(```[^`\n]+```)|(`[^`\n]+`)|(\[[^\]\n]+\]\([^)\n]+\))|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*)|(https?:\/\/[^\s<>"')]+)/g;
+  // Grassetto e corsivo ammettono un livello di annidamento dell'altro stile
+  // (`**a *b* c**`, `*a **b** c*`): il contenuto viene poi ri-analizzato da
+  // `MarkdownInline`. La chiusura del corsivo non può essere seguita da `*`,
+  // altrimenti il match lazy si fermerebbe sul primo asterisco di un `**`.
+  const regex = /(```[^`\n]+```)|(`[^`\n]+`)|(\[[^\]\n]+\]\([^)\n]+\))|(\*\*(?:[^*\n]|\*[^*\n]+\*)+?\*\*)|(\*(?:[^*\n]|\*\*[^*\n]+\*\*)+?\*(?!\*))|(https?:\/\/[^\s<>"')]+)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(text)) !== null) {
@@ -822,8 +826,8 @@ function MarkdownInline({ text, onPreviewPath }: { text: string; onPreviewPath?:
             </code>
           );
         }
-        if (token.type === "bold") return <strong key={idx}><PreviewPathText text={token.value} onPreviewPath={onPreviewPath} /></strong>;
-        if (token.type === "italic") return <em key={idx}><PreviewPathText text={token.value} onPreviewPath={onPreviewPath} /></em>;
+        if (token.type === "bold") return <strong key={idx}><MarkdownInline text={token.value} onPreviewPath={onPreviewPath} /></strong>;
+        if (token.type === "italic") return <em key={idx}><MarkdownInline text={token.value} onPreviewPath={onPreviewPath} /></em>;
         if (token.type === "link") {
           const isHash = token.href.startsWith("#");
           if (onPreviewPath && EXACT_BLOCK_PREVIEW_PATH_RE.test(token.href)) {

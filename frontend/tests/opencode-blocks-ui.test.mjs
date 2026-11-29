@@ -169,6 +169,18 @@ test("il parser Markdown inline riconosce testo formattato, link e codice", () =
   assert.equal(tokens[7].type, "link");
   assert.equal(tokens[7].text, "sito");
   assert.equal(tokens[7].href, "https://example.com");
+
+  const nested = module.exports.parseInlineTokens("**Per X partirei con il *ready-made agent*.** Resto");
+  assert.equal(nested[0].type, "bold");
+  assert.equal(nested[0].value, "Per X partirei con il *ready-made agent*.");
+  const inner = module.exports.parseInlineTokens(nested[0].value);
+  assert.equal(inner[1].type, "italic");
+  assert.equal(inner[1].value, "ready-made agent");
+  const nestedItalic = module.exports.parseInlineTokens("*Per X il **ready-made agent**.* fine");
+  assert.equal(nestedItalic[0].type, "italic");
+  assert.equal(nestedItalic[0].value, "Per X il **ready-made agent**.");
+  const plain = module.exports.parseInlineTokens("*uno* e *due*");
+  assert.deepEqual(plain.map((t) => t.type), ["italic", "text", "italic"]);
 });
 
 test("il parser Markdown a blocchi separa code fence, elenchi e titoli", () => {
