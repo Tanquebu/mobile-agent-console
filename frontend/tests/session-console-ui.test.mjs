@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import ts from "typescript";
 
 const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
@@ -80,4 +81,22 @@ test("le modali restano sopra la barra azioni della dashboard", () => {
   assert.ok(Number.isFinite(dashboardLayer));
   assert.ok(Number.isFinite(modalLayer));
   assert.ok(modalLayer > dashboardLayer);
+});
+
+test("la punteggiatura di fine frase non entra nei link automatici", () => {
+  const start = app.indexOf("function parseInlineTokens(");
+  const source = app.slice(start, app.indexOf("\n}\n", start) + 3);
+  const js = ts.transpileModule(source, { compilerOptions: { target: "ES2022" } }).outputText;
+  const parse = new Function(`${js}; return parseInlineTokens;`)();
+  for (const tail of [",", ".", ":", ";", "!", "?", "...", "…"]) {
+    assert.deepEqual(parse(`vedi https://example.test:8445${tail} poi`), [
+      { type: "text", value: "vedi " },
+      { type: "url", href: "https://example.test:8445" },
+      { type: "text", value: tail },
+      { type: "text", value: " poi" },
+    ]);
+  }
+  assert.deepEqual(parse("https://example.test/a.b,c?x=1:2"), [
+    { type: "url", href: "https://example.test/a.b,c?x=1:2" },
+  ]);
 });

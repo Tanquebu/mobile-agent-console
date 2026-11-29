@@ -737,7 +737,13 @@ function parseInlineTokens(text: string): InlineToken[] {
     } else if (italic) {
       tokens.push({ type: "italic", value: italic.slice(1, -1) });
     } else if (url) {
-      tokens.push({ type: "url", href: url });
+      // La punteggiatura che chiude la frase non fa parte dell'URL: resta
+      // testo (es. "https://host:8445," avrebbe una porta non valida).
+      const href = url.replace(/[.,;:!?…]+$/u, "");
+      tokens.push({ type: "url", href });
+      if (href.length < url.length) {
+        tokens.push({ type: "text", value: url.slice(href.length) });
+      }
     }
     lastIndex = regex.lastIndex;
   }
