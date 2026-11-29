@@ -4,6 +4,21 @@ Elementi valutati ma non ancora pianificati in una milestone. Ogni voce
 documenta il problema e i vincoli noti, senza implicare un impegno di
 implementazione immediato.
 
+## INC-CODEX-HISTORY-01 — Cronologia Codex temporaneamente non disponibile
+
+**Stato:** aperto, segnalato il 14/11/2026; da riprendere in una sessione ad hoc.
+
+Su mobile il banner «Cronologia temporaneamente non disponibile. Nuovo
+tentativo automatico…» compare spesso nelle sessioni Codex; Blocchi ripiega
+sullo schermo tmux. Nella diagnosi il pane usava il riconoscimento testuale
+della conversazione, con 88 candidati, senza binding diretto al transcript.
+Il matching richiede una riga di almeno 60 caratteri e una corrispondenza
+univoca. Non è stata accertata la specifica causa del 404 nello screenshot.
+
+Evidenze, limiti della diagnosi, ipotesi e criteri per la ripresa in
+[INC-CODEX-HISTORY-01](incidents/INC-CODEX-HISTORY-01.md). Nessuna modifica
+funzionale o deploy eseguiti per questa annotazione.
+
 ## Vista con più pane tmux visibili contemporaneamente
 
 **Stato:** scartata deliberatamente, non da riprendere senza un motivo nuovo.
@@ -51,8 +66,11 @@ terminal mode previsto in M3.
 
 ## Adapter cronologia strutturata Codex per la vista Blocchi
 
-**Stato:** differito; il linkifier multilinea mitiga i path spezzati, ma non
-elimina la perdita semantica della cattura terminale.
+**Stato:** voce storica superata dall'adapter opt-in implementato
+nell'[addendum all'ADR 007](adr/007-claude-history-adapter.md#addendum-cronologia-codex-nei-blocchi).
+Resta aperta l'affidabilità dell'associazione con la TUI collegata al daemon:
+vedi [INC-CODEX-HISTORY-01](incidents/INC-CODEX-HISTORY-01.md).
+La descrizione seguente conserva il contesto precedente all'implementazione.
 
 La vista Blocchi delle sessioni Codex usa oggi lo snapshot testuale di tmux.
 `capture-pane -J` ricompone i soft-wrap conosciuti da tmux, ma la TUI Codex
